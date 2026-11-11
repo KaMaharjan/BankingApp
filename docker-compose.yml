@@ -11,7 +11,8 @@ services:
       - ./db/postgres:/docker-entrypoint-initdb.d:ro   # runs .sql files on first start
 
   mongo:
-    image: mongo:9.0.4
+    image: mongodb/mongodb-atlas-local:9.0.4
+    hostname: mongodb
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
