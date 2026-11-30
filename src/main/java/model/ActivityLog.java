@@ -1,9 +1,12 @@
 package model;
 
+import org.bson.codecs.pojo.annotations.BsonId;
+import org.bson.types.ObjectId;
+
 import java.time.Instant;
 
 public record ActivityLog(
-        long id,
+        @BsonId ObjectId id,
         long employeeId,
         ActionType actionType,
         long bankAccountId,
@@ -11,6 +14,11 @@ public record ActivityLog(
         String details
 )
 {
+    // pass null for id when creating a new log; one is generated client-side
+    public ActivityLog {
+        if (id == null) id = new ObjectId();
+    }
+
     public enum ActionType {
         WIRE_TRANSFER,
         ACCOUNT_FREEZE,

@@ -18,7 +18,7 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
     private final MongoCollection<ActivityLog> activityLogs;
 
     public MongoActivityLogDAO(MongoDatabase mongoDatabase) {
-        this.activityLogs = mongoDatabase.getCollection("activity_logs", ActivityLog.class);
+        this.activityLogs = mongoDatabase.getCollection("activityLogs",ActivityLog.class);
     }
 
     @Override
@@ -57,7 +57,7 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
     @Override
     public void delete(ActivityLog activityLog) {
         try {
-            activityLogs.deleteOne(eq("id", activityLog.id()));
+            activityLogs.deleteOne(eq("_id", activityLog.id()));
         } catch (MongoException e) {
             System.out.println("Mongo - failed to delete Activity Log: " + activityLog);
         }
