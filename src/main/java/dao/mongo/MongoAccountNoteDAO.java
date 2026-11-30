@@ -27,7 +27,8 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
         try {
             return accountNotes.insertOne(accountNote).wasAcknowledged();
         } catch (MongoException e) {
-            throw new MongoException("Mongo - failed to create Account Note: " + accountNote);
+            System.out.println("Mongo - failed to create Account Note: " + accountNote);
+            return false;
         }
     }
 
@@ -70,7 +71,7 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
         try {
             accountNotes.replaceOne(eq("id", accountNote.id()), accountNote);
         } catch (MongoException e) {
-            throw new MongoException("Mongo - failed to update Account Note: " + accountNote);
+           System.out.println("Mongo - failed to update Account Note: " + accountNote);
         }
     }
 
@@ -79,7 +80,7 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
         try {
             accountNotes.deleteOne(eq("id", accountNote.id()));
         } catch (MongoException e) {
-            throw new MongoException("Mongo - failed to delete Account Note: " + accountNote);
+            System.out.println("Mongo - failed to delete Account Note: " + accountNote);
         }
     }
 }

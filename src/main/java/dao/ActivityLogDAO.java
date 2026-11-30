@@ -3,16 +3,16 @@ package dao;
 
 import model.ActivityLog;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
+
 
 public interface ActivityLogDAO {
-    ActivityLog create(ActivityLog activityLog);
-    List<ActivityLog> filter(ActivityLog.actionType actionType);
-    List<ActivityLog> filter(int id); // change?
-    List<ActivityLog> filter(Date date);
-    List<ActivityLog> filter(Date startDate, Date endDate);
-    void update(ActivityLog activityLog); // change?
-    void delete(ActivityLog activityLog); // change?
+    boolean create(ActivityLog activityLog);
+    List<ActivityLog> filterByBankAccount(long bankAccountId);
+    List<ActivityLog> filterByEmployee(long employeeId);
+    List<ActivityLog> filter(ActivityLog.ActionType actionType);
+    List<ActivityLog> filter(Instant startDate, Instant endDate);
+    void delete(ActivityLog activityLog);
+    void deleteAll(long bankAccountId);
 }
