@@ -4,6 +4,7 @@ Covers JetBrains IDEs: IntelliJ, GoLand, RubyMine, PhpStorm, AppCode, PyCharm, C
 .gradle/
 build/
 
+build/
 .env
 
 # User-specific stuff

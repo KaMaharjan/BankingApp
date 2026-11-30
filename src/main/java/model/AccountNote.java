@@ -1,20 +1,15 @@
 package model;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public record AccountNote(
-        List<Category> categoryTags,
+        long id,
         long bankAccountId,
         long authorId,
         String note,
-        Date timestamp,
-        Long transactionId
-) {
-    public enum Category {
-        GENERAL,
-        WIRE_TRANSFER,
-        SUSPICIOUS_ACTIVITY,
-        CUSTOMER_CONTACT
-    }
-}
+        Instant timestamp,
+        Optional<Long> transactionId,
+        List<String> tags
+) {}
