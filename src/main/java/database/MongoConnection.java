@@ -2,12 +2,14 @@ package database;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoDatabase;
+
 
 public class MongoConnection {
 
     private static MongoClient mongoClient;
 
-    public static MongoClient connect() throws IllegalStateException {
+    public static MongoDatabase connect(String databaseName) throws IllegalStateException {
         if (mongoClient == null) {
             String uri = loadURIFromDotEnvFile();
 
@@ -18,9 +20,7 @@ public class MongoConnection {
             mongoClient = MongoClients.create(uri);
         }
 
-        mongoClient.getDatabase("mongodb").listCollections();
-
-        return mongoClient;
+        return mongoClient.getDatabase(databaseName);
     }
 
     public static void close() {
