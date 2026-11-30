@@ -1,7 +1,7 @@
 package dao.postgres;
 
 import dao.CustomerDAO;
-import database.DatabaseConnection;
+import database.postgres.PostgresDatabaseConnection;
 import model.Customer;
 
 import java.sql.*;
@@ -14,7 +14,7 @@ public class PostgresCustomerDAO implements CustomerDAO {
         String sql = "INSERT INTO users (first_name, last_name, username, password) VALUES (?, ?, ?, ?)";
         String sql2 = "INSERT INTO customer (id) VALUES (?)";
         long id = 0;
-        DatabaseConnection dbConnection = new DatabaseConnection();
+        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         // nested try statements to autoclose statements
         try(
                 Connection connection = dbConnection.getConnection();

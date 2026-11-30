@@ -1,13 +1,20 @@
-package database;
+package database.postgres;
 
 import java.sql.*;
 
-public class DatabaseConnection {
+public class PostgresDatabaseConnection {
 
     public Connection getConnection() throws SQLException {
-        String url = "jdbc:postgresql://localhost:5432/BankingApp";
-        String username = "postgres";
-        String password = "1234";
+        String database = System.getenv("PG_DB");
+        String username = System.getenv("PG_USER");
+        String password = System.getenv("PG_PASSWORD");
+        String port = System.getenv("PG_PORT");
+        if(database == null || username == null || password == null || port == null){
+            throw new IllegalStateException(
+                    "Database env variables are not configured."
+            );
+        }
+        String url = "jdbc:postgresql://127.0.0.1:" + port + "/" + database;
         return DriverManager.getConnection(url, username, password);
     }
 
@@ -29,8 +36,8 @@ public class DatabaseConnection {
         }
     }
 
-    public static void main(String[] args){
-        DatabaseConnection db = new DatabaseConnection();
+    public static void main(String[] args) {
+        PostgresDatabaseConnection db = new PostgresDatabaseConnection();
         try(Connection con = db.getConnection();){
             System.out.println("Connected to the database: " + con.getCatalog());
         }catch(SQLException e){
