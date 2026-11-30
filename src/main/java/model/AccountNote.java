@@ -1,15 +1,17 @@
 package model;
 
+import org.bson.codecs.pojo.annotations.BsonId;
+
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 public record AccountNote(
+        @BsonId
         long id,
         long bankAccountId,
         long authorId,
         String note,
         Instant timestamp,
-        Optional<Long> transactionId,
+        Long transactionId,
         List<String> tags
 ) {}
