@@ -69,7 +69,7 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     @Override
     public void update(AccountNote accountNote) {
         try {
-            accountNotes.replaceOne(eq("id", accountNote.id()), accountNote);
+            accountNotes.replaceOne(eq("_id", accountNote.id()), accountNote);
         } catch (MongoException e) {
            System.out.println("Mongo - failed to update Account Note: " + accountNote);
         }
@@ -78,7 +78,7 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     @Override
     public void delete(AccountNote accountNote) {
         try {
-            accountNotes.deleteOne(eq("id", accountNote.id()));
+            accountNotes.deleteOne(eq("_id", accountNote.id()));
         } catch (MongoException e) {
             System.out.println("Mongo - failed to delete Account Note: " + accountNote);
         }
