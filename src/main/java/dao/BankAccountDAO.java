@@ -8,7 +8,7 @@ import java.util.Optional;
 public interface BankAccountDAO {
     boolean create(BankAccount bankAccount); // unsure how it's being handled atm
     Optional<BankAccount> findById(long id);
-    List<BankAccount> findByCustomerId(long id);
+    List<BankAccount> findByUserId(long id);
     List<BankAccount> findAll();
     void update(BankAccount bankAccount);
     void delete(BankAccount bankAccount);

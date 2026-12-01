@@ -14,13 +14,13 @@ public class BankAccount {
     public final Type type;
     public Status status;
 
-    private final Customer customer;
+    private final User user;
     private final long id;
     private BigDecimal balance;
     private List<Transaction> transactionHistory;
 
-    public BankAccount(Customer customer, long id, String type,  BigDecimal balance, Status status) {
-        this.customer = customer;
+    public BankAccount(User user, long id, String type,  BigDecimal balance, Status status) {
+        this.user = user;
         this.id = id;
         this.type = switch (type.toLowerCase()) {
             case "checking" -> Type.CHECKING;
@@ -33,28 +33,11 @@ public class BankAccount {
         transactionHistory = new ArrayList<>();
     }
 
-    public Customer getCustomer() { return customer; }
+    public User getUser() { return user; }
 
     public long getId() { return id; }
 
     public BigDecimal getBalance() { return balance; }
 
     public void setBalance(BigDecimal balance) { this.balance = balance; }
-
-    public List<Transaction> getTransactionHistory() { return transactionHistory; }
-
-    public void deposit(BigDecimal money, BankAccount target){
-        target.setBalance(target.getBalance().add(money));
-    }
-    public void withdraw(BigDecimal money, BankAccount target){
-        if((target.getBalance().subtract(money)).compareTo(new BigDecimal("0")) < 0){ // implement overdraft prevention
-            // do something, print/error?
-            return;
-        }
-        target.setBalance(target.getBalance().subtract(money));
-    }
-    public void transfer(BankAccount source, BankAccount target, BigDecimal amount){
-        withdraw(amount, source);
-        deposit(amount, target);
-    }
 }
