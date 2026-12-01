@@ -13,8 +13,9 @@ import java.util.concurrent.TimeUnit;
 public final class MongoConnection {
 
     private static MongoClient client;
+    private static final String MONGO_DB_ENV = "MONGO_DB";
 
-    public static synchronized MongoDatabase connect(String dbName) {
+    public static synchronized MongoDatabase connect() {
         if (client == null) {
             MongoClientSettings settings = MongoClientSettings.builder()
                     .applyConnectionString(new ConnectionString(buildURI()))
@@ -22,7 +23,8 @@ public final class MongoConnection {
                     .build();
             client = MongoClients.create(settings);
         }
-        return client.getDatabase(dbName);
+
+        return client.getDatabase(System.getenv(MONGO_DB_ENV));
     }
 
     public static synchronized void close() {

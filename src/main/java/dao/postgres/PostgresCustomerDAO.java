@@ -1,7 +1,7 @@
 package dao.postgres;
 
 import dao.CustomerDAO;
-import database.postgres.PostgresDatabaseConnection;
+import config.postgres.PostgresDatabaseConnection;
 import model.Customer;
 
 import java.sql.*;

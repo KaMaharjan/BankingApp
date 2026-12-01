@@ -2,7 +2,7 @@ package dao.postgres;
 
 import dao.BankAccountDAO;
 import dao.CustomerDAO;
-import database.postgres.PostgresDatabaseConnection;
+import config.postgres.PostgresDatabaseConnection;
 import model.BankAccount;
 import model.Customer;
 
