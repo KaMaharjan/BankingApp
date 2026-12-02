@@ -2,7 +2,7 @@ package dao.postgres;
 
 
 import dao.UserDAO;
-import database.postgres.PostgresDatabaseConnection;
+import config.postgres.PostgresDatabaseConnection;
 import model.User;
 
 import java.sql.Connection;
@@ -16,13 +16,17 @@ import java.util.Optional;
 public class PostgresUserDAO implements UserDAO {
     private static final String UNIQUE_VIOLATION = "23505";
 
+    private final Connection connection;
+
+    public PostgresUserDAO(Connection conn) {
+        this.connection = conn;
+    }
+
     @Override
     public boolean create(User u) {
         String sql = "INSERT INTO users (first_name, last_name, username, password, type) VALUES (?, ?, ?, ?, ?)";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         // nested try statements to autoclose statements
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, u.name().firstName());
             statement.setString(2, u.name().lastName());
@@ -42,9 +46,7 @@ public class PostgresUserDAO implements UserDAO {
     @Override
     public Optional<User> findById(long id) {
         String sql = "SELECT * FROM users  WHERE id = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, id);
@@ -62,9 +64,7 @@ public class PostgresUserDAO implements UserDAO {
     @Override
     public Optional<User> findByUsername(String username) {
         String sql = "SELECT * FROM users WHERE username = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setString(1, username);
@@ -83,9 +83,7 @@ public class PostgresUserDAO implements UserDAO {
     public List<User> findAll() {
         List<User> list = new ArrayList<>();
         String sql = "SELECT * FROM users";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             try (ResultSet rs = statement.executeQuery()) {
@@ -103,9 +101,7 @@ public class PostgresUserDAO implements UserDAO {
     @Override
     public void update(User u) {
         String sql = "UPDATE users SET first_name = ?, last_name = ?, username = ? , password = ? WHERE id = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setString(1, u.name().firstName());
@@ -124,9 +120,7 @@ public class PostgresUserDAO implements UserDAO {
     @Override
     public void delete(User u) {
         String sql = "DELETE FROM users WHERE id = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, u.id());

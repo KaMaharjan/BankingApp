@@ -2,7 +2,6 @@ package dao.postgres;
 
 import dao.BankAccountDAO;
 import dao.UserDAO;
-import database.postgres.PostgresDatabaseConnection;
 import model.BankAccount;
 import model.User;
 
@@ -15,13 +14,19 @@ import java.util.List;
 import java.util.Optional;
 
 public class PostgresBankAccountDAO implements BankAccountDAO {
-    private final UserDAO userDAO = new PostgresUserDAO();
+
+    private final Connection connection;
+    private final UserDAO userDAO;
+
+    public PostgresBankAccountDAO(Connection conn, UserDAO userDAO) {
+        this.connection = conn;
+        this.userDAO = userDAO;
+    }
+
     @Override
     public boolean create(BankAccount bankAccount) {
         String sql = "INSERT INTO bank_account (user_id, account_type) VALUES (?, ?)";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, bankAccount.getUser().id());
@@ -36,9 +41,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
     public Optional<BankAccount> findById(long id) {
         String sql = "SELECT * FROM bank_account WHERE id = ?";
 
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-            Connection connection = dbConnection.getConnection();
             PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, id);
@@ -66,9 +69,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
         List<BankAccount> list = new ArrayList<>();
         String sql = "SELECT * FROM bank_account WHERE user_id = ?";
 
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-            Connection connection = dbConnection.getConnection();
             PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, id);
@@ -96,9 +97,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
     public List<BankAccount> findAll() {
         List<BankAccount> list = new ArrayList<>();
         String sql = "SELECT * FROM bank_account";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-            Connection connection = dbConnection.getConnection();
             PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             try(ResultSet rs = statement.executeQuery()) {
@@ -124,9 +123,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
     @Override
     public void update(BankAccount bankAccount) {
         String sql = "UPDATE bank_account SET balance = ?, status = ? WHERE id = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-            Connection connection = dbConnection.getConnection();
             PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setBigDecimal(1, bankAccount.getBalance());
@@ -143,9 +140,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
     @Override
     public void delete(BankAccount bankAccount) {
         String sql = "DELETE FROM bank_account WHERE id = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try (
-            Connection connection = dbConnection.getConnection();
             PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, bankAccount.getId());

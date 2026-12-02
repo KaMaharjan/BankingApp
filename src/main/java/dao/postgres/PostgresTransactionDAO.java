@@ -1,9 +1,7 @@
 package dao.postgres;
 
 import dao.TransactionDAO;
-import database.postgres.PostgresDatabaseConnection;
 import model.Transaction;
-import model.User;
 
 import java.sql.*;
 import java.time.Instant;
@@ -12,12 +10,17 @@ import java.util.List;
 import java.util.Optional;
 
 public class PostgresTransactionDAO implements TransactionDAO {
+
+    private final Connection connection;
+
+    public PostgresTransactionDAO(Connection conn) {
+        this.connection = conn;
+    }
+
     @Override
     public boolean create(Transaction transaction) { // using account_transaction as the table name for now, can replace if needed
         String sql = "INSERT INTO account_transaction (account_id, amount, type, balance_after, created_at) VALUES (?, ?, ?, ?, ?)";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try(
-            Connection connection = dbConnection.getConnection();
             PreparedStatement statement = connection.prepareStatement(sql)
         ){
             statement.setLong(1, transaction.accountId());
@@ -34,9 +37,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
     @Override
     public Optional<Transaction> findById(long id) {
         String sql = "SELECT * FROM account_transaction WHERE id = ?";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try(
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ){
             statement.setLong(1, id);
@@ -55,9 +56,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
     public List<Transaction> findByAccountId(long id) {
         List<Transaction> transactions = new ArrayList<>();
         String sql =  "SELECT * FROM account_transaction WHERE account_id = ? ORDER BY created_at DESC, id DESC";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try(
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ){
             statement.setLong(1, id);
@@ -76,9 +75,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
     public List<Transaction> filter(Instant start, Instant end) {
         List<Transaction> transactions = new ArrayList<>();
         String sql =  "SELECT * FROM account_transaction WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC, id DESC";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try(
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ){
             statement.setTimestamp(1, Timestamp.from(start));
@@ -98,9 +95,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
     public List<Transaction> filter(Transaction.Type type) {
         List<Transaction> transactions = new ArrayList<>();
         String sql =  "SELECT * FROM account_transaction WHERE type = ? ORDER BY created_at DESC, id DESC";
-        PostgresDatabaseConnection dbConnection = new PostgresDatabaseConnection();
         try(
-                Connection connection = dbConnection.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)
         ){
             statement.setString(1, type.name());
