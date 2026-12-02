@@ -5,7 +5,7 @@ import java.sql.SQLException;
 import java.util.function.Supplier;
 
 /**
- * Helper method to ensure that multi-step transactions (such as wire transfers) enforce ACID principles
+ * Helper class to ensure that multi-step database transactions (such as wire transfers) enforce ACID principles
  */
 public final class TransactionRunner {
 
