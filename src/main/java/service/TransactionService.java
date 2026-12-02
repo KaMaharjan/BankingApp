@@ -20,11 +20,16 @@ public class TransactionService {
     private final TransactionDAO transactionDAO;
     private final ActivityLogDAO activityLogDAO;
     private final TransactionRunner tx;
+    private final AuthService authService;
+    private final AccountService accountService;
 
-    public TransactionService(BankAccountDAO baDAO, TransactionDAO tDAO, ActivityLogDAO alDAO, TransactionRunner tx) {
+    public TransactionService(BankAccountDAO baDAO, TransactionDAO tDAO, ActivityLogDAO alDAO,
+                              AuthService authService, AccountService accountService, TransactionRunner tx) {
         this.bankAccountDAO = baDAO;
         this.transactionDAO = tDAO;
         this.activityLogDAO = alDAO;
+        this.authService = authService;
+        this.accountService = accountService;
         this.tx = tx;
     }
 

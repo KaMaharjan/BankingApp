@@ -13,12 +13,16 @@ public class Main {
             TransactionRunner tx = new TransactionRunner(config.sqlConnection());
             AuthService authService = new AuthService(config.userDAO());
             AccountService accountService = new AccountService(
-                    config.bankAccountDAO(), config.userDAO(), config.activityLogDAO()
+                    config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService
             );
             TransactionService transactionService = new TransactionService(
-                    config.bankAccountDAO(), config.transactionDAO(), config.activityLogDAO(), tx
+                    config.bankAccountDAO(), config.transactionDAO(), config.activityLogDAO(),
+                    authService, accountService, tx
             );
-            NoteService noteService = new NoteService(config.accountNoteDAO(), config.activityLogDAO());
+            NoteService noteService = new NoteService(
+                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(),
+                    authService, accountService
+            );
 
 
             // presentation layer loop - takes references to all services

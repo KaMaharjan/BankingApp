@@ -16,11 +16,13 @@ public class AccountService {
     private final BankAccountDAO bankAccountDAO;
     private final UserDAO userDAO;
     private final ActivityLogDAO activityLogDAO;
+    private final AuthService authService;
 
-    public AccountService(BankAccountDAO baDAO, UserDAO userDAO, ActivityLogDAO alDAO) {
+    public AccountService(BankAccountDAO baDAO, UserDAO userDAO, ActivityLogDAO alDAO, AuthService authService) {
         this.bankAccountDAO = baDAO;
         this.userDAO = userDAO;
         this.activityLogDAO = alDAO;
+        this.authService = authService;
     }
 
     public BankAccount openAccount(User customer, BankAccount.Type type) {
