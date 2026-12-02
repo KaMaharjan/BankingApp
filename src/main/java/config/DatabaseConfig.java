@@ -11,7 +11,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 
-public final class DatabaseConfig {
+public final class DatabaseConfig implements AutoCloseable {
 
     private final Connection postgres;
     private final AccountNoteDAO accountNoteDAO;
@@ -32,18 +32,18 @@ public final class DatabaseConfig {
             this.bankAccountDAO = new PostgresBankAccountDAO(postgres, userDAO);
             this.transactionDAO = new PostgresTransactionDAO(postgres);
         } catch (IllegalArgumentException | SQLException e) {
-            DatabaseConfig.close();
-            throw new RuntimeException(e.getMessage());
+            this.close();
+            throw new RuntimeException("Postgres was setup incorrectly.", e);
         }
 
     }
 
-    public static void close() {
+    public void close() {
         MongoConnection.close();
         try {
             PostgresDatabaseConnection.close();
         } catch (SQLException e) {
-            throw new RuntimeException(e.getMessage());
+            throw new RuntimeException(e);
         }
     }
 
