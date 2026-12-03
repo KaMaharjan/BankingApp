@@ -124,7 +124,7 @@ public class EmployeeMenu {
                         }
                     }
                     case 9 -> {
-                        
+
                     }
                     case 10 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
