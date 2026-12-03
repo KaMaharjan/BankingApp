@@ -26,20 +26,25 @@ public class PostgresUserDAO implements UserDAO {
     }
 
     @Override
-    public boolean create(User u) {
+    public User create(User u) {
         String sql = "INSERT INTO users (first_name, last_name, username, password, type) VALUES (?, ?, ?, ?, ?)";
         // nested try statements to autoclose statements
         try (
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+            PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, u.name().firstName());
             statement.setString(2, u.name().lastName());
             statement.setString(3, u.credentials().username());
             statement.setString(4, u.credentials().password());
             statement.setString(5, u.type().name());
-            return statement.executeUpdate() == 1;
+            try(ResultSet rs = statement.executeQuery()) {
+                if (rs.next()) {
+                    return mapRow(rs);
+                }
+                throw new DataAccessException("User insertion returned no results.");
+            }
         } catch (SQLException e) {
             if (UNIQUE_VIOLATION.equals(e.getSQLState())) { // username already taken
-                return false;
+                throw new DataAccessException("Username already exists.");
             }
             throw new DataAccessException("Unable to create user" + e);
         }

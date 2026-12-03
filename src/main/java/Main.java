@@ -26,7 +26,7 @@ public class Main {
             ConsoleInput in = new ConsoleInput();
             Session session = new Session();
             CustomerMenu customerMenu = new CustomerMenu(in, session, accountService, transactionService);
-            EmployeeMenu employeeMenu = new EmployeeMenu(in, session, accountService, transactionService);
+            EmployeeMenu employeeMenu = new EmployeeMenu(in, session, accountService, transactionService, noteService);
             MainMenu mainMenu = new MainMenu(in, session, authService, customerMenu, employeeMenu);
 
             mainMenu.run();

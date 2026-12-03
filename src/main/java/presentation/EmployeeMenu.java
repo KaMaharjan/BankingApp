@@ -2,11 +2,15 @@ package presentation;
 
 import exception.NotFoundException;
 import exception.ValidationException;
+import model.AccountNote;
+import model.BankAccount;
 import model.User;
 import service.AccountService;
+import service.NoteService;
 import service.TransactionService;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -15,13 +19,15 @@ public class EmployeeMenu {
     private final Session session;
     private final AccountService accountService;
     private final TransactionService transactions;
+    private final NoteService noteService;
 
     // constructor
-    public EmployeeMenu(ConsoleInput in, Session session, AccountService accountService,  TransactionService transactions) {
+    public EmployeeMenu(ConsoleInput in, Session session, AccountService accountService,  TransactionService transactions, NoteService noteService) {
         this.in = in;
         this.session = session;
         this.accountService = accountService;
         this.transactions = transactions;
+        this.noteService = noteService;
     }
     public void run() {
         boolean loggedIn = true;
@@ -54,6 +60,7 @@ public class EmployeeMenu {
                             long depositId = in.readLong("Enter the BankAccount ID to deposit to: ");
                             BigDecimal amount = in.readBigDecimal("Enter the amount to transfer: ");
                             transactions.transfer(u, withdrawId, depositId, amount);
+                            System.out.println(amount + " has been successfully transfered from " +  withdrawId + " to " + depositId);
                         }catch(NumberFormatException e){
                             System.out.println(e.getMessage());
                         }
@@ -69,6 +76,7 @@ public class EmployeeMenu {
                                 .toList();
                         try{
                             accountService.freezeAccount(u, bankId, note, tags);
+                            System.out.println("BankAccount " + bankId + " has been frozen.");
                         }catch(ValidationException e){
                             System.out.println(e.getMessage());
                         }
@@ -84,24 +92,38 @@ public class EmployeeMenu {
                                 .toList();
                         try{
                             accountService.unfreezeAccount(u, bankId, note, tags);
+                            System.out.println("BankAccount " + bankId + " has been unfrozen.");
                         }catch(ValidationException e){
                             System.out.println(e.getMessage());
                         }
                     }
                     case 6 -> {
-                        long bankId = in.readLong("Enter the BankAccount ID");
-                        String note =  in.readString("Enter note: ");
+                        long bankId = in.readLong("Enter the BankAccount ID: ");
+                        String text =  in.readString("Enter note: ");
                         String tagsInput = in.readString("Enter tags (comma-separated): ");
                         List<String> tags = Arrays.stream(tagsInput.split(","))
                                 .map(String::trim)
                                 .filter(tag -> !tag.isEmpty())
                                 .distinct()
                                 .toList();
-                        accountService.noteService.
+                        noteService.createNote(u,bankId,text, null, tags);
                     }
-                    case 7 -> { /* TODO */ }
-                    case 8 -> { /* TODO */ }
-                    case 9 -> { /* TODO */ }
+                    case 7 -> {
+                        long bankId = in.readLong("Enter the BankAccount ID: ");
+                        for(AccountNote note : noteService.searchByTags())
+                        System.out.println(noteService.getNotes(u, bankId));
+                    }
+                    case 8 -> {
+                        String tag = in.readString("Enter tag: ");
+                        List<String> tags = new ArrayList<>();
+                        tags.add(tag);
+                        for(AccountNote note : noteService.searchByTags(u, false, tags)){
+                            System.out.println(note);
+                        }
+                    }
+                    case 9 -> {
+                        noteService.getAct
+                    }
                     case 10 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
                 }
