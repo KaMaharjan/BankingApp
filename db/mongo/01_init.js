@@ -5,8 +5,12 @@ db.createCollection("accountNotes", {
         $jsonSchema: {
             bsonType: "object",
             title: "Account Note Object Validation",
-            required: [ "bankAccountId", "authorId", "note", "timestamp", "tags" ],
+            required: [ "_id", "bankAccountId", "authorId", "note", "timestamp", "tags" ],
             properties: {
+                _id: {
+                    bsonType: "string",
+                    description: "client-generated UUID string"
+                },
                 bankAccountId: {
                     bsonType: "long",
                     description: "unique ID for each bank account"
@@ -29,7 +33,10 @@ db.createCollection("accountNotes", {
                 },
                 tags: {
                     bsonType: "array",
-                    description: "array of tags attached to the note, could be empty"
+                    minItems: 1,
+                    uniqueItems: true,
+                    items: { bsonType: "string" },
+                    description: "normalized tags attached to the note, at least one"
                 }
             }
         }
@@ -46,8 +53,12 @@ db.createCollection("activityLogs", {
         $jsonSchema: {
             bsonType: "object",
             title: "Activity Log Object Validation",
-            required: [ "employeeId", "actionType", "bankAccountId", "timestamp", "details" ],
+            required: [ "_id", "employeeId", "actionType", "timestamp", "details" ],
             properties: {
+                _id: {
+                    bsonType: "string",
+                    description: "client-generated UUID string"
+                },
                 employeeId: {
                     bsonType: "long",
                     description: "unique ID of the employee who performed the action"
@@ -57,8 +68,12 @@ db.createCollection("activityLogs", {
                     description: "must match a name in ActivityLog.ActionType"
                 },
                 bankAccountId: {
-                    bsonType: "long",
-                    description: "unique ID of the bank account the action was performed on"
+                    bsonType: ["long", "null"],
+                    description: "optional: ID of the bank account the action was performed on"
+                },
+                customerId: {
+                    bsonType: ["long", "null"],
+                    description: "optional: ID of the customer the action was performed on"
                 },
                 timestamp: {
                     bsonType: "date",
@@ -76,5 +91,6 @@ db.createCollection("activityLogs", {
 });
 
 db.activityLogs.createIndex({ bankAccountId: 1, timestamp: -1 });
+db.activityLogs.createIndex({ customerId: 1, timestamp: -1 });
 db.activityLogs.createIndex({ employeeId: 1, timestamp: -1 });
 db.activityLogs.createIndex({ timestamp: 1 });

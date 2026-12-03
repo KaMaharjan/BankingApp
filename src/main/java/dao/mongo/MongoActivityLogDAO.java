@@ -18,7 +18,7 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
     private final MongoCollection<ActivityLog> activityLogs;
 
     public MongoActivityLogDAO(MongoDatabase mongoDatabase) {
-        this.activityLogs = mongoDatabase.getCollection("activityLogs",ActivityLog.class);
+        this.activityLogs = mongoDatabase.getCollection("activityLogs", ActivityLog.class);
     }
 
     @Override
@@ -26,8 +26,7 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
         try {
             return activityLogs.insertOne(activityLog).wasAcknowledged();
         } catch (MongoException e) {
-            System.out.println("Mongo - failed to create Activity Log: " + activityLog);
-            return false;
+            throw new RuntimeException("Mongo - failed to create Activity Log: " + activityLog, e);
         }
     }
 
@@ -59,16 +58,16 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
         try {
             activityLogs.deleteOne(eq("_id", activityLog.id()));
         } catch (MongoException e) {
-            System.out.println("Mongo - failed to delete Activity Log: " + activityLog);
+            throw new RuntimeException("Mongo - failed to delete Activity Log: " + activityLog, e);
         }
     }
 
     @Override
-    public void deleteAll(long bankAccountId) {
+    public void deleteAll(long customerId) {
         try {
-            activityLogs.deleteMany(eq("bankAccountId", bankAccountId));
+            activityLogs.deleteMany(eq("customerId", customerId));
         } catch (MongoException e) {
-            System.out.println("Mongo - failed to delete from Bank Account: " + bankAccountId);
+            System.out.println("Mongo - failed to delete all logs associated with customer: " + customerId);
         }
     }
 }

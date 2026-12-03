@@ -1,29 +1,28 @@
 package model;
 
-import org.bson.codecs.pojo.annotations.BsonId;
-import org.bson.types.ObjectId;
-
 import java.time.Instant;
+import java.util.UUID;
 
 public record ActivityLog(
-        @BsonId ObjectId id,
+        String id,
         long employeeId,
         ActionType actionType,
-        long bankAccountId,
+        Long bankAccountId,
+        Long customerId,
         Instant timestamp,
         String details
 )
 {
-    // pass null for id when creating a new log; one is generated client-side
-    public ActivityLog {
-        if (id == null) id = new ObjectId();
-    }
-
     public enum ActionType {
         WIRE_TRANSFER,
         ACCOUNT_FREEZE,
         ACCOUNT_UNFREEZE,
         NOTE_CREATE,
         ACCOUNT_VIEW
+    }
+
+    // pass null for id when creating a new log; one is generated client-side
+    public ActivityLog {
+        if (id == null) id = UUID.randomUUID().toString();
     }
 }
