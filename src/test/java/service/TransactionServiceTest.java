@@ -70,9 +70,9 @@ class TransactionServiceTest {
         bob = user(2, "bob", User.Type.CUSTOMER);
         employee = user(3, "emp", User.Type.EMPLOYEE);
 
-        lenient().when(userDAO.findByUsername("alice")).thenReturn(Optional.of(alice));
-        lenient().when(userDAO.findByUsername("bob")).thenReturn(Optional.of(bob));
-        lenient().when(userDAO.findByUsername("emp")).thenReturn(Optional.of(employee));
+        lenient().when(userDAO.findById(alice.id())).thenReturn(Optional.of(alice));
+        lenient().when(userDAO.findById(bob.id())).thenReturn(Optional.of(bob));
+        lenient().when(userDAO.findById(employee.id())).thenReturn(Optional.of(employee));
 
         tx = new FakeTransactionManager();
         service = new TransactionService(accountDAO, transactionDAO, logDAO, new AuthService(userDAO),
