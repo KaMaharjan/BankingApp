@@ -1,6 +1,8 @@
 package service;
 
 import dao.UserDAO;
+import exception.AuthException;
+import exception.NotFoundException;
 import model.User;
 
 import java.nio.charset.StandardCharsets;
@@ -23,7 +25,7 @@ public class AuthService {
         this.userDAO = userDAO;
     }
 
-    public User registerCustomer(String firstName, String lastName, String username, String password) throws AuthException, Error {
+    public User registerCustomer(String firstName, String lastName, String username, String password) {
         if (userDAO.findByUsername(username).isPresent())
             throw new AuthException("User already exists");
 
@@ -33,18 +35,13 @@ public class AuthService {
                 new User.Credentials(username, hashPassword(password)),
                 User.Type.CUSTOMER
         );
-        try {
-            if (!userDAO.create(newUser))
-                throw new AuthException("User already exists");
-        } catch (AuthException authException) {
-            throw authException;
-        } catch (RuntimeException e) {
-            throw new Error("User registration failed, please try again.", e);
-        }
+        if (!userDAO.create(newUser))
+            throw new AuthException("User already exists");
+
         return newUser;
     }
 
-    public User login(String username, String password) throws AuthException {
+    public User login(String username, String password) {
         Optional<User> user = findUser(username);
         if (user.isEmpty() || !verifyPassword(password, user.get().credentials().password()))
             throw new AuthException("Invalid username or password, please try again.");
@@ -56,16 +53,16 @@ public class AuthService {
 
     // helper methods //
 
-    public void requireEmployee(User user) throws RecordNotFoundException, AuthException {
+    public void requireEmployee(User user) {
         User found = findUser(user.credentials().username())
-                .orElseThrow(() -> new RecordNotFoundException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         if (found.type() != User.Type.EMPLOYEE)
             throw new AuthException("User's role is not an employee");
     }
 
-    public void requireCustomer(User user) throws RecordNotFoundException, AuthException {
+    public void requireCustomer(User user) {
         User found = findUser(user.credentials().username())
-                .orElseThrow(() -> new RecordNotFoundException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         if (found.type() != User.Type.CUSTOMER)
             throw new AuthException("User's role is not a customer");
     }

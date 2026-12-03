@@ -31,7 +31,7 @@ public class AccountService {
     public BankAccount openAccount(User customer, BankAccount.Type type) {
         authService.requireCustomer(customer);
 
-
+        return null;
     }
 
     public List<BankAccount> getAccounts(User customer) {
