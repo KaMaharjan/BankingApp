@@ -2,10 +2,7 @@ package presentation;
 
 import exception.NotFoundException;
 import exception.ValidationException;
-import model.AccountNote;
-import model.BankAccount;
-import model.NoteThread;
-import model.User;
+import model.*;
 import service.AccountService;
 import service.NoteService;
 import service.TransactionService;
@@ -124,7 +121,10 @@ public class EmployeeMenu {
                         }
                     }
                     case 9 -> {
-
+                        long bankId = in.readLong("Enter the BankAccount ID: ");
+                        for(ActivityLog log : noteService.getActivityForAccount(u,bankId)){
+                            System.out.println(log);
+                        }
                     }
                     case 10 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
