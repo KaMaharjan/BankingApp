@@ -16,7 +16,7 @@ public class Main {
                     config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(), authService
             );
             AccountService accountService = new AccountService(
-                    config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService
+                    config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService, noteService
             );
             TransactionService transactionService = new TransactionService(
                     config.bankAccountDAO(), config.transactionDAO(), config.activityLogDAO(),

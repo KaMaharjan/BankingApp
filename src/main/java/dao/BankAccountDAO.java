@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface BankAccountDAO {
-    boolean create(BankAccount bankAccount); // unsure how it's being handled atm
+    BankAccount create(BankAccount bankAccount); // unsure how it's being handled atm
     Optional<BankAccount> findById(long id);
     List<BankAccount> findByUserId(long id);
     List<BankAccount> findAll();

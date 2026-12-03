@@ -53,18 +53,25 @@ public class AuthService {
 
     // helper methods //
 
-    public void requireEmployee(User user) {
-        User found = findUser(user.credentials().username())
-                .orElseThrow(() -> new NotFoundException("User not found"));
+    public User requireEmployee(User user) {
+        User found = requireUser(user);
         if (found.type() != User.Type.EMPLOYEE)
             throw new AuthException("User's role is not an employee");
+        return found;
     }
 
-    public void requireCustomer(User user) {
-        User found = findUser(user.credentials().username())
-                .orElseThrow(() -> new NotFoundException("User not found"));
+    public User requireCustomer(User user) {
+        User found = requireUser(user);
         if (found.type() != User.Type.CUSTOMER)
             throw new AuthException("User's role is not a customer");
+        return found;
+    }
+
+    public User requireUser(User user) {
+        if (user == null)
+            throw new AuthException("You must be logged in");
+        return findUser(user.credentials().username())
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     private Optional<User> findUser(String username) {
