@@ -8,88 +8,143 @@ import exception.DataAccessException;
 import exception.InvalidOperationException;
 import exception.NotFoundException;
 import exception.ValidationException;
-import model.AccountNote;
 import model.ActivityLog;
 import model.BankAccount;
 import model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 class AccountServiceTest {
 
-    private FakeUserDAO userDAO;
-    private FakeBankAccountDAO accountDAO;
-    private FakeActivityLogDAO logDAO;
-    private FakeNoteService noteService;
-    private AccountService service;
+    private static final long ACCOUNT_ID = 100;
+    private static final String NOTE_FAILED = "note could not be saved";
 
+    @Mock private BankAccountDAO accountDAO;
+    @Mock private UserDAO userDAO;
+    @Mock private ActivityLogDAO logDAO;
+    @Mock private NoteService noteService;
+
+    private AccountService service;
     private User alice;
     private User bob;
     private User employee;
 
     @BeforeEach
     void setUp() {
-        userDAO = new FakeUserDAO();
-        accountDAO = new FakeBankAccountDAO();
-        logDAO = new FakeActivityLogDAO();
-        AuthService authService = new AuthService(userDAO);
-        noteService = new FakeNoteService(authService);
-        service = new AccountService(accountDAO, userDAO, logDAO, authService, noteService);
+        alice = user(1, "alice", User.Type.CUSTOMER);
+        bob = user(2, "bob", User.Type.CUSTOMER);
+        employee = user(3, "emp", User.Type.EMPLOYEE);
 
-        alice = userDAO.add(1, "alice", User.Type.CUSTOMER);
-        bob = userDAO.add(2, "bob", User.Type.CUSTOMER);
-        employee = userDAO.add(3, "emp", User.Type.EMPLOYEE);
+        // real AuthService so role checks run as they do in the app; lenient since not every test logs in
+        lenient().when(userDAO.findByUsername("alice")).thenReturn(Optional.of(alice));
+        lenient().when(userDAO.findByUsername("bob")).thenReturn(Optional.of(bob));
+        lenient().when(userDAO.findByUsername("emp")).thenReturn(Optional.of(employee));
+
+        service = new AccountService(accountDAO, userDAO, logDAO, new AuthService(userDAO), noteService);
     }
 
-    private BankAccount seed(User owner, BankAccount.Status status, String balance) {
-        return accountDAO.seed(owner, BankAccount.Type.CHECKING, status, new BigDecimal(balance));
+    private static User user(long id, String username, User.Type type) {
+        return new User(id, new User.Name(username, "Test"), new User.Credentials(username, "hash"), type);
     }
 
-    private BankAccount.Status storedStatus(long id) {
-        return accountDAO.findById(id).orElseThrow().status;
+    private BankAccount stored(User owner, BankAccount.Status status, String balance) {
+        BankAccount account = new BankAccount(owner, ACCOUNT_ID, "checking", new BigDecimal(balance), status);
+        when(accountDAO.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        return account;
+    }
+
+    private void logsSucceed() {
+        when(logDAO.create(any())).thenReturn(true);
+    }
+
+    private void notesSucceed() {
+        when(noteService.createNote(any(), anyLong(), any(), any(), any())).thenReturn(new Result<>(null, List.of()));
+    }
+
+    private ActivityLog loggedEntry() {
+        ArgumentCaptor<ActivityLog> captor = ArgumentCaptor.forClass(ActivityLog.class);
+        verify(logDAO).create(captor.capture());
+        return captor.getValue();
+    }
+
+    private BankAccount.Status savedStatus() {
+        ArgumentCaptor<BankAccount> captor = ArgumentCaptor.forClass(BankAccount.class);
+        verify(accountDAO).update(captor.capture());
+        return captor.getValue().status;
     }
 
     @Nested
     class OpenAccount {
-        @Test
-        void customerOpensCheckingAccount() {
-            BankAccount account = service.openAccount(alice, BankAccount.Type.CHECKING);
+        private BankAccount created(BankAccount.Type type) {
+            BankAccount saved = new BankAccount(alice, ACCOUNT_ID, type.name(), BigDecimal.ZERO, BankAccount.Status.ACTIVE);
+            when(accountDAO.create(any())).thenReturn(saved);
+            when(accountDAO.findById(ACCOUNT_ID)).thenReturn(Optional.of(saved));
+            return saved;
+        }
 
-            assertTrue(account.getId() > 0);
-            assertEquals(BankAccount.Type.CHECKING, account.type);
-            assertEquals(BankAccount.Status.ACTIVE, account.status);
-            assertEquals(0, account.getBalance().signum());
-            assertEquals(alice.id(), account.getUser().id());
+        @Test
+        void customerOpensActiveCheckingAccountWithZeroBalance() {
+            BankAccount saved = created(BankAccount.Type.CHECKING);
+
+            BankAccount result = service.openAccount(alice, BankAccount.Type.CHECKING);
+
+            assertSame(saved, result);
+            ArgumentCaptor<BankAccount> captor = ArgumentCaptor.forClass(BankAccount.class);
+            verify(accountDAO).create(captor.capture());
+            BankAccount sent = captor.getValue();
+            assertEquals(BankAccount.Type.CHECKING, sent.type);
+            assertEquals(BankAccount.Status.ACTIVE, sent.status);
+            assertEquals(0, sent.getBalance().signum());
+            assertEquals(alice, sent.getUser());
         }
 
         @Test
         void customerOpensSavingsAccount() {
-            BankAccount account = service.openAccount(alice, BankAccount.Type.SAVINGS);
+            created(BankAccount.Type.SAVINGS);
 
-            assertEquals(BankAccount.Type.SAVINGS, account.type);
-            assertTrue(accountDAO.findById(account.getId()).isPresent());
+            assertEquals(BankAccount.Type.SAVINGS, service.openAccount(alice, BankAccount.Type.SAVINGS).type);
+        }
+
+        @Test
+        void ownerIsStoredUserNotCallerSuppliedId() {
+            created(BankAccount.Type.CHECKING);
+            User forged = new User(bob.id(), alice.name(), alice.credentials(), User.Type.CUSTOMER);
+
+            service.openAccount(forged, BankAccount.Type.CHECKING);
+
+            ArgumentCaptor<BankAccount> captor = ArgumentCaptor.forClass(BankAccount.class);
+            verify(accountDAO).create(captor.capture());
+            assertEquals(alice.id(), captor.getValue().getUser().id());
         }
 
         @Test
         void employeeCannotOpenAccount() {
             assertThrows(AuthException.class, () -> service.openAccount(employee, BankAccount.Type.CHECKING));
-            assertTrue(accountDAO.findAll().isEmpty());
+            verifyNoInteractions(accountDAO);
         }
 
         @Test
         void missingTypeIsRejected() {
             assertThrows(ValidationException.class, () -> service.openAccount(alice, null));
+            verifyNoInteractions(accountDAO);
         }
 
         @Test
@@ -99,22 +154,22 @@ class AccountServiceTest {
 
         @Test
         void unknownUserIsRejected() {
-            User ghost = new User(99, new User.Name("G", "H"), new User.Credentials("ghost", "x"), User.Type.CUSTOMER);
+            User ghost = user(99, "ghost", User.Type.CUSTOMER);
             assertThrows(NotFoundException.class, () -> service.openAccount(ghost, BankAccount.Type.CHECKING));
         }
 
         @Test
-        void accountIsOwnedByStoredUserNotCallerSuppliedId() {
-            User forged = new User(bob.id(), alice.name(), alice.credentials(), User.Type.CUSTOMER);
-
-            BankAccount account = service.openAccount(forged, BankAccount.Type.CHECKING);
-
-            assertEquals(alice.id(), account.getUser().id());
+        void failedCreateThrowsDataAccessException() {
+            when(accountDAO.create(any())).thenReturn(null);
+            assertThrows(DataAccessException.class, () -> service.openAccount(alice, BankAccount.Type.CHECKING));
         }
 
         @Test
-        void failedCreateThrowsDataAccessException() {
-            accountDAO.failCreate = true;
+        void createdAccountMissingOnReloadThrowsDataAccessException() {
+            when(accountDAO.create(any())).thenReturn(
+                    new BankAccount(alice, ACCOUNT_ID, "checking", BigDecimal.ZERO, BankAccount.Status.ACTIVE));
+            when(accountDAO.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
+
             assertThrows(DataAccessException.class, () -> service.openAccount(alice, BankAccount.Type.CHECKING));
         }
     }
@@ -122,19 +177,20 @@ class AccountServiceTest {
     @Nested
     class GetAccounts {
         @Test
-        void returnsOnlyCustomersOwnAccounts() {
-            BankAccount a1 = seed(alice, BankAccount.Status.ACTIVE, "10");
-            BankAccount a2 = seed(alice, BankAccount.Status.FROZEN, "0");
-            seed(bob, BankAccount.Status.ACTIVE, "5");
+        void returnsAccountsForStoredCustomerId() {
+            List<BankAccount> accounts = List.of(
+                    new BankAccount(alice, 1, "checking", BigDecimal.ONE, BankAccount.Status.ACTIVE));
+            when(accountDAO.findByUserId(alice.id())).thenReturn(accounts);
+            User forged = new User(bob.id(), alice.name(), alice.credentials(), User.Type.CUSTOMER);
 
-            List<Long> ids = service.getAccounts(alice).stream().map(BankAccount::getId).toList();
-
-            assertEquals(List.of(a1.getId(), a2.getId()), ids);
+            assertEquals(accounts, service.getAccounts(forged));
+            verify(accountDAO, never()).findByUserId(bob.id());
         }
 
         @Test
         void employeeCannotUseCustomerListing() {
             assertThrows(AuthException.class, () -> service.getAccounts(employee));
+            verifyNoInteractions(accountDAO);
         }
     }
 
@@ -142,67 +198,75 @@ class AccountServiceTest {
     class GetAccount {
         @Test
         void ownerCanViewWithoutActivityLog() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "25");
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "25");
 
-            Result<BankAccount> result = service.getAccount(alice, account.getId());
+            Result<BankAccount> result = service.getAccount(alice, ACCOUNT_ID);
 
-            assertEquals(account.getId(), result.value().getId());
-            assertEquals(new BigDecimal("25"), result.value().getBalance());
+            assertSame(account, result.value());
             assertTrue(result.warnings().isEmpty());
-            assertTrue(logDAO.logs.isEmpty());
+            verifyNoInteractions(logDAO);
         }
 
         @Test
         void otherCustomerIsDenied() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "25");
-            assertThrows(AuthException.class, () -> service.getAccount(bob, account.getId()));
+            stored(alice, BankAccount.Status.ACTIVE, "25");
+            assertThrows(AuthException.class, () -> service.getAccount(bob, ACCOUNT_ID));
         }
 
         @Test
         void forgedIdDoesNotGrantAccess() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "25");
+            stored(alice, BankAccount.Status.ACTIVE, "25");
             User forged = new User(alice.id(), bob.name(), bob.credentials(), User.Type.CUSTOMER);
 
-            assertThrows(AuthException.class, () -> service.getAccount(forged, account.getId()));
+            assertThrows(AuthException.class, () -> service.getAccount(forged, ACCOUNT_ID));
         }
 
         @Test
         void forgedEmployeeRoleDoesNotGrantAccess() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "25");
+            stored(alice, BankAccount.Status.ACTIVE, "25");
             User forged = new User(bob.id(), bob.name(), bob.credentials(), User.Type.EMPLOYEE);
 
-            assertThrows(AuthException.class, () -> service.getAccount(forged, account.getId()));
+            assertThrows(AuthException.class, () -> service.getAccount(forged, ACCOUNT_ID));
         }
 
         @Test
         void employeeCanViewAndIsLogged() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "25");
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "25");
+            logsSucceed();
 
-            Result<BankAccount> result = service.getAccount(employee, account.getId());
+            Result<BankAccount> result = service.getAccount(employee, ACCOUNT_ID);
 
-            assertEquals(account.getId(), result.value().getId());
+            assertSame(account, result.value());
             assertTrue(result.warnings().isEmpty());
-            ActivityLog log = logDAO.only();
+            ActivityLog log = loggedEntry();
             assertEquals(ActivityLog.ActionType.ACCOUNT_VIEW, log.actionType());
             assertEquals(employee.id(), log.employeeId());
-            assertEquals(account.getId(), log.bankAccountId());
+            assertEquals(ACCOUNT_ID, log.bankAccountId());
             assertEquals(alice.id(), log.customerId());
         }
 
         @Test
-        void logFailureStillReturnsAccountWithWarning() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "25");
-            logDAO.fail = true;
+        void unacknowledgedLogStillReturnsAccountWithWarning() {
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "25");
+            when(logDAO.create(any())).thenReturn(false);
 
-            Result<BankAccount> result = service.getAccount(employee, account.getId());
+            Result<BankAccount> result = service.getAccount(employee, ACCOUNT_ID);
 
-            assertEquals(account.getId(), result.value().getId());
-            assertEquals(1, result.warnings().size());
+            assertSame(account, result.value());
+            assertEquals(List.of(ActivityRecorder.LOG_FAILED), result.warnings());
+        }
+
+        @Test
+        void throwingLogStillReturnsAccountWithWarning() {
+            stored(alice, BankAccount.Status.ACTIVE, "25");
+            when(logDAO.create(any())).thenThrow(new RuntimeException("mongo down"));
+
+            assertEquals(List.of(ActivityRecorder.LOG_FAILED), service.getAccount(employee, ACCOUNT_ID).warnings());
         }
 
         @Test
         void missingAccountThrowsNotFound() {
-            assertThrows(NotFoundException.class, () -> service.getAccount(alice, 404));
+            assertThrows(NotFoundException.class, () -> service.getAccount(alice, ACCOUNT_ID));
         }
     }
 
@@ -210,48 +274,51 @@ class AccountServiceTest {
     class GetActiveAccount {
         @Test
         void ownerGetsActiveAccount() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            assertEquals(account.getId(), service.getActiveAccount(alice, account.getId()).getId());
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "10");
+            assertSame(account, service.getActiveAccount(alice, ACCOUNT_ID));
         }
 
         @Test
-        void employeeGetsActiveAccount() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            assertEquals(account.getId(), service.getActiveAccount(employee, account.getId()).getId());
+        void employeeGetsActiveAccountWithoutLogging() {
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "10");
+
+            assertSame(account, service.getActiveAccount(employee, ACCOUNT_ID));
+            verifyNoInteractions(logDAO);
         }
 
         @Test
         void frozenAccountTellsCustomerToContactBank() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
+            stored(alice, BankAccount.Status.FROZEN, "10");
 
             InvalidOperationException e = assertThrows(InvalidOperationException.class,
-                    () -> service.getActiveAccount(alice, account.getId()));
+                    () -> service.getActiveAccount(alice, ACCOUNT_ID));
             assertTrue(e.getMessage().contains("contact the bank"));
         }
 
         @Test
         void frozenAccountIsRejectedForEmployee() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
-            assertThrows(InvalidOperationException.class, () -> service.getActiveAccount(employee, account.getId()));
+            stored(alice, BankAccount.Status.FROZEN, "10");
+
+            InvalidOperationException e = assertThrows(InvalidOperationException.class,
+                    () -> service.getActiveAccount(employee, ACCOUNT_ID));
+            assertTrue(e.getMessage().contains("frozen"));
         }
 
         @Test
         void closedAccountIsRejected() {
-            BankAccount account = seed(alice, BankAccount.Status.CLOSED, "0");
-            assertThrows(InvalidOperationException.class, () -> service.getActiveAccount(alice, account.getId()));
+            stored(alice, BankAccount.Status.CLOSED, "0");
+            assertThrows(InvalidOperationException.class, () -> service.getActiveAccount(alice, ACCOUNT_ID));
         }
 
         @Test
         void otherCustomerIsDenied() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            assertThrows(AuthException.class, () -> service.getActiveAccount(bob, account.getId()));
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            assertThrows(AuthException.class, () -> service.getActiveAccount(bob, ACCOUNT_ID));
         }
 
         @Test
-        void doesNotWriteActivityLog() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            service.getActiveAccount(employee, account.getId());
-            assertTrue(logDAO.logs.isEmpty());
+        void missingAccountThrowsNotFound() {
+            assertThrows(NotFoundException.class, () -> service.getActiveAccount(alice, ACCOUNT_ID));
         }
     }
 
@@ -259,31 +326,38 @@ class AccountServiceTest {
     class GetTransferTarget {
         @Test
         void customerCanTargetAnotherCustomersActiveAccount() {
-            BankAccount target = seed(bob, BankAccount.Status.ACTIVE, "0");
-            assertEquals(target.getId(), service.getTransferTarget(alice, target.getId()).getId());
+            BankAccount target = stored(bob, BankAccount.Status.ACTIVE, "0");
+            assertSame(target, service.getTransferTarget(alice, ACCOUNT_ID));
         }
 
         @Test
         void frozenTargetIsRejected() {
-            BankAccount target = seed(bob, BankAccount.Status.FROZEN, "0");
-            assertThrows(InvalidOperationException.class, () -> service.getTransferTarget(alice, target.getId()));
+            stored(bob, BankAccount.Status.FROZEN, "0");
+            assertThrows(InvalidOperationException.class, () -> service.getTransferTarget(alice, ACCOUNT_ID));
         }
 
         @Test
         void closedTargetIsRejected() {
-            BankAccount target = seed(bob, BankAccount.Status.CLOSED, "0");
-            assertThrows(InvalidOperationException.class, () -> service.getTransferTarget(alice, target.getId()));
+            stored(bob, BankAccount.Status.CLOSED, "0");
+            assertThrows(InvalidOperationException.class, () -> service.getTransferTarget(alice, ACCOUNT_ID));
         }
 
         @Test
         void missingTargetThrowsNotFound() {
-            assertThrows(NotFoundException.class, () -> service.getTransferTarget(alice, 404));
+            assertThrows(NotFoundException.class, () -> service.getTransferTarget(alice, ACCOUNT_ID));
         }
 
         @Test
         void requiresLoggedInUser() {
-            BankAccount target = seed(bob, BankAccount.Status.ACTIVE, "0");
-            assertThrows(AuthException.class, () -> service.getTransferTarget(null, target.getId()));
+            assertThrows(AuthException.class, () -> service.getTransferTarget(null, ACCOUNT_ID));
+            verifyNoInteractions(accountDAO);
+        }
+
+        @Test
+        void unknownUserIsRejected() {
+            User ghost = user(99, "ghost", User.Type.CUSTOMER);
+            assertThrows(NotFoundException.class, () -> service.getTransferTarget(ghost, ACCOUNT_ID));
+            verifyNoInteractions(accountDAO);
         }
     }
 
@@ -291,12 +365,12 @@ class AccountServiceTest {
     class FindCustomer {
         @Test
         void employeeFindsCustomerByUsername() {
-            assertEquals(alice.id(), service.findCustomer(employee, "alice").id());
+            assertEquals(alice, service.findCustomer(employee, "alice"));
         }
 
         @Test
         void usernameIsTrimmed() {
-            assertEquals(alice.id(), service.findCustomer(employee, "  alice ").id());
+            assertEquals(alice, service.findCustomer(employee, "  alice "));
         }
 
         @Test
@@ -325,35 +399,51 @@ class AccountServiceTest {
     class GetAccountsForCustomer {
         @Test
         void employeeSeesCustomersAccountsAndIsLogged() {
-            BankAccount a1 = seed(alice, BankAccount.Status.ACTIVE, "10");
-            seed(bob, BankAccount.Status.ACTIVE, "10");
+            List<BankAccount> accounts = List.of(
+                    new BankAccount(alice, ACCOUNT_ID, "checking", BigDecimal.TEN, BankAccount.Status.ACTIVE));
+            when(userDAO.findById(alice.id())).thenReturn(Optional.of(alice));
+            when(accountDAO.findByUserId(alice.id())).thenReturn(accounts);
+            logsSucceed();
 
             Result<List<BankAccount>> result = service.getAccountsForCustomer(employee, alice.id());
 
-            assertEquals(List.of(a1.getId()), result.value().stream().map(BankAccount::getId).toList());
+            assertEquals(accounts, result.value());
             assertTrue(result.warnings().isEmpty());
-            ActivityLog log = logDAO.only();
+            ActivityLog log = loggedEntry();
             assertEquals(ActivityLog.ActionType.ACCOUNT_VIEW, log.actionType());
+            assertEquals(employee.id(), log.employeeId());
             assertEquals(alice.id(), log.customerId());
             assertNull(log.bankAccountId());
         }
 
         @Test
-        void nonCustomerIdThrowsNotFound() {
+        void employeeIdIsNotACustomer() {
+            when(userDAO.findById(employee.id())).thenReturn(Optional.of(employee));
+
             assertThrows(NotFoundException.class, () -> service.getAccountsForCustomer(employee, employee.id()));
+            verifyNoInteractions(accountDAO, logDAO);
+        }
+
+        @Test
+        void unknownCustomerThrowsNotFound() {
             assertThrows(NotFoundException.class, () -> service.getAccountsForCustomer(employee, 404));
         }
 
         @Test
         void customerCannotUse() {
             assertThrows(AuthException.class, () -> service.getAccountsForCustomer(alice, bob.id()));
+            verifyNoInteractions(accountDAO, logDAO);
         }
 
         @Test
-        void logFailureReturnsWarning() {
-            logDAO.fail = true;
+        void logFailureReturnsAccountsWithWarning() {
+            when(userDAO.findById(alice.id())).thenReturn(Optional.of(alice));
+            when(logDAO.create(any())).thenThrow(new RuntimeException("mongo down"));
+
             Result<List<BankAccount>> result = service.getAccountsForCustomer(employee, alice.id());
-            assertEquals(1, result.warnings().size());
+
+            assertNotNull(result.value());
+            assertEquals(List.of(ActivityRecorder.LOG_FAILED), result.warnings());
         }
     }
 
@@ -361,18 +451,25 @@ class AccountServiceTest {
     class GetAllAccounts {
         @Test
         void employeeSeesAllAccountsAndIsLogged() {
-            seed(alice, BankAccount.Status.ACTIVE, "10");
-            seed(bob, BankAccount.Status.CLOSED, "0");
+            List<BankAccount> accounts = List.of(
+                    new BankAccount(alice, 1, "checking", BigDecimal.TEN, BankAccount.Status.ACTIVE),
+                    new BankAccount(bob, 2, "savings", BigDecimal.ZERO, BankAccount.Status.CLOSED));
+            when(accountDAO.findAll()).thenReturn(accounts);
+            logsSucceed();
 
             Result<List<BankAccount>> result = service.getAllAccounts(employee);
 
-            assertEquals(2, result.value().size());
-            assertEquals(ActivityLog.ActionType.ACCOUNT_VIEW, logDAO.only().actionType());
+            assertEquals(accounts, result.value());
+            ActivityLog log = loggedEntry();
+            assertEquals(ActivityLog.ActionType.ACCOUNT_VIEW, log.actionType());
+            assertNull(log.bankAccountId());
+            assertNull(log.customerId());
         }
 
         @Test
         void customerCannotUse() {
             assertThrows(AuthException.class, () -> service.getAllAccounts(alice));
+            verifyNoInteractions(accountDAO, logDAO);
         }
     }
 
@@ -380,103 +477,137 @@ class AccountServiceTest {
     class FreezeAccount {
         @Test
         void employeeFreezesActiveAccountWithNoteAndLog() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "10");
+            logsSucceed();
+            notesSucceed();
 
-            Result<BankAccount> result = service.freezeAccount(employee, account.getId(),
+            Result<BankAccount> result = service.freezeAccount(employee, ACCOUNT_ID,
                     "Possible compromise", List.of("suspicious-activity"));
 
-            assertEquals(BankAccount.Status.FROZEN, result.value().status);
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
+            assertSame(account, result.value());
+            assertEquals(BankAccount.Status.FROZEN, savedStatus());
             assertTrue(result.warnings().isEmpty());
 
-            ActivityLog log = logDAO.only();
+            ActivityLog log = loggedEntry();
             assertEquals(ActivityLog.ActionType.ACCOUNT_FREEZE, log.actionType());
-            assertEquals(account.getId(), log.bankAccountId());
+            assertEquals(employee.id(), log.employeeId());
+            assertEquals(ACCOUNT_ID, log.bankAccountId());
             assertEquals(alice.id(), log.customerId());
 
-            FakeNoteService.Call note = noteService.only();
-            assertEquals(account.getId(), note.accountId());
-            assertEquals("Possible compromise", note.text());
-            assertEquals(List.of("account-frozen", "suspicious-activity"), note.tags());
-            assertEquals(employee.id(), note.employee().id());
+            verify(noteService).createNote(eq(employee), eq(ACCOUNT_ID), eq("Possible compromise"), isNull(),
+                    eq(List.of("account-frozen", "suspicious-activity")));
+        }
+
+        @Test
+        void postgresIsUpdatedBeforeMongoWrites() {
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            logsSucceed();
+            notesSucceed();
+
+            service.freezeAccount(employee, ACCOUNT_ID, "Reason", null);
+
+            InOrder order = inOrder(accountDAO, logDAO, noteService);
+            order.verify(accountDAO).update(any());
+            order.verify(logDAO).create(any());
+            order.verify(noteService).createNote(any(), anyLong(), any(), any(), any());
         }
 
         @Test
         void nullTagsStillAddsStatusTag() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            service.freezeAccount(employee, account.getId(), "Reason", null);
-            assertEquals(List.of("account-frozen"), noteService.only().tags());
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            logsSucceed();
+            notesSucceed();
+
+            service.freezeAccount(employee, ACCOUNT_ID, "Reason", null);
+
+            verify(noteService).createNote(any(), anyLong(), any(), any(), eq(List.of("account-frozen")));
         }
 
         @Test
         void noteIsRequired() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-
-            assertThrows(ValidationException.class, () -> service.freezeAccount(employee, account.getId(), " ", null));
-            assertThrows(ValidationException.class, () -> service.freezeAccount(employee, account.getId(), null, null));
-            assertEquals(BankAccount.Status.ACTIVE, storedStatus(account.getId()));
-            assertTrue(logDAO.logs.isEmpty());
+            assertThrows(ValidationException.class, () -> service.freezeAccount(employee, ACCOUNT_ID, " ", null));
+            assertThrows(ValidationException.class, () -> service.freezeAccount(employee, ACCOUNT_ID, null, null));
+            verifyNoInteractions(accountDAO, logDAO, noteService);
         }
 
         @Test
         void alreadyFrozenIsRejected() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
+            stored(alice, BankAccount.Status.FROZEN, "10");
+
             assertThrows(InvalidOperationException.class,
-                    () -> service.freezeAccount(employee, account.getId(), "Reason", null));
+                    () -> service.freezeAccount(employee, ACCOUNT_ID, "Reason", null));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void closedAccountCannotBeFrozen() {
-            BankAccount account = seed(alice, BankAccount.Status.CLOSED, "0");
+            stored(alice, BankAccount.Status.CLOSED, "0");
+
             assertThrows(InvalidOperationException.class,
-                    () -> service.freezeAccount(employee, account.getId(), "Reason", null));
+                    () -> service.freezeAccount(employee, ACCOUNT_ID, "Reason", null));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void customerCannotFreezeEvenOwnAccount() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-
-            assertThrows(AuthException.class, () -> service.freezeAccount(alice, account.getId(), "Reason", null));
-            assertEquals(BankAccount.Status.ACTIVE, storedStatus(account.getId()));
+            assertThrows(AuthException.class, () -> service.freezeAccount(alice, ACCOUNT_ID, "Reason", null));
+            verifyNoInteractions(accountDAO, logDAO, noteService);
         }
 
         @Test
         void missingAccountThrowsNotFound() {
-            assertThrows(NotFoundException.class, () -> service.freezeAccount(employee, 404, "Reason", null));
+            assertThrows(NotFoundException.class, () -> service.freezeAccount(employee, ACCOUNT_ID, "Reason", null));
+            verifyNoInteractions(logDAO, noteService);
         }
 
         @Test
         void logFailureKeepsFreezeAndWarns() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            logDAO.fail = true;
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            when(logDAO.create(any())).thenThrow(new RuntimeException("mongo down"));
+            notesSucceed();
 
-            Result<BankAccount> result = service.freezeAccount(employee, account.getId(), "Reason", null);
+            Result<BankAccount> result = service.freezeAccount(employee, ACCOUNT_ID, "Reason", null);
 
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
-            assertEquals(1, result.warnings().size());
+            assertEquals(BankAccount.Status.FROZEN, savedStatus());
+            assertEquals(List.of(ActivityRecorder.LOG_FAILED), result.warnings());
         }
 
         @Test
-        void noteFailureKeepsFreezeAndWarns() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            noteService.fail = true;
+        void noteFailureKeepsFreezeAndAsksForReentry() {
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            logsSucceed();
+            when(noteService.createNote(any(), anyLong(), any(), any(), any()))
+                    .thenThrow(new DataAccessException("mongo down"));
 
-            Result<BankAccount> result = service.freezeAccount(employee, account.getId(), "Reason", null);
+            Result<BankAccount> result = service.freezeAccount(employee, ACCOUNT_ID, "Reason", null);
 
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
+            assertEquals(BankAccount.Status.FROZEN, savedStatus());
             assertEquals(1, result.warnings().size());
-            assertTrue(result.warnings().get(0).contains("note"));
+            assertTrue(result.warnings().get(0).contains(NOTE_FAILED));
+        }
+
+        @Test
+        void noteServiceWarningsArePassedThrough() {
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            logsSucceed();
+            when(noteService.createNote(any(), anyLong(), any(), any(), any()))
+                    .thenReturn(new Result<>(null, List.of(ActivityRecorder.LOG_FAILED)));
+
+            Result<BankAccount> result = service.freezeAccount(employee, ACCOUNT_ID, "Reason", null);
+
+            assertEquals(List.of(ActivityRecorder.LOG_FAILED), result.warnings());
         }
 
         @Test
         void logAndNoteFailuresBothWarn() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
-            logDAO.fail = true;
-            noteService.fail = true;
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+            when(logDAO.create(any())).thenReturn(false);
+            when(noteService.createNote(any(), anyLong(), any(), any(), any()))
+                    .thenThrow(new RuntimeException("mongo down"));
 
-            Result<BankAccount> result = service.freezeAccount(employee, account.getId(), "Reason", null);
+            Result<BankAccount> result = service.freezeAccount(employee, ACCOUNT_ID, "Reason", null);
 
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
+            assertEquals(BankAccount.Status.FROZEN, savedStatus());
             assertEquals(2, result.warnings().size());
         }
     }
@@ -485,58 +616,63 @@ class AccountServiceTest {
     class UnfreezeAccount {
         @Test
         void employeeUnfreezesWithNoteAndLog() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
+            stored(alice, BankAccount.Status.FROZEN, "10");
+            logsSucceed();
+            notesSucceed();
 
-            Result<BankAccount> result = service.unfreezeAccount(employee, account.getId(),
+            Result<BankAccount> result = service.unfreezeAccount(employee, ACCOUNT_ID,
                     "Review complete, no fraud", List.of("resolved"));
 
-            assertEquals(BankAccount.Status.ACTIVE, storedStatus(account.getId()));
+            assertEquals(BankAccount.Status.ACTIVE, savedStatus());
             assertTrue(result.warnings().isEmpty());
-            assertEquals(ActivityLog.ActionType.ACCOUNT_UNFREEZE, logDAO.only().actionType());
-            assertEquals(List.of("account-unfrozen", "resolved"), noteService.only().tags());
+            assertEquals(ActivityLog.ActionType.ACCOUNT_UNFREEZE, loggedEntry().actionType());
+            verify(noteService).createNote(eq(employee), eq(ACCOUNT_ID), eq("Review complete, no fraud"), isNull(),
+                    eq(List.of("account-unfrozen", "resolved")));
         }
 
         @Test
         void noteIsRequired() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
-
-            assertThrows(ValidationException.class, () -> service.unfreezeAccount(employee, account.getId(), "", null));
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
-            assertTrue(logDAO.logs.isEmpty());
-            assertTrue(noteService.calls.isEmpty());
+            assertThrows(ValidationException.class, () -> service.unfreezeAccount(employee, ACCOUNT_ID, "", null));
+            assertThrows(ValidationException.class, () -> service.unfreezeAccount(employee, ACCOUNT_ID, null, null));
+            verifyNoInteractions(accountDAO, logDAO, noteService);
         }
 
         @Test
         void activeAccountCannotBeUnfrozen() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "10");
+            stored(alice, BankAccount.Status.ACTIVE, "10");
+
             assertThrows(InvalidOperationException.class,
-                    () -> service.unfreezeAccount(employee, account.getId(), "Outcome", null));
+                    () -> service.unfreezeAccount(employee, ACCOUNT_ID, "Outcome", null));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void closedAccountCannotBeUnfrozen() {
-            BankAccount account = seed(alice, BankAccount.Status.CLOSED, "0");
+            stored(alice, BankAccount.Status.CLOSED, "0");
+
             assertThrows(InvalidOperationException.class,
-                    () -> service.unfreezeAccount(employee, account.getId(), "Outcome", null));
+                    () -> service.unfreezeAccount(employee, ACCOUNT_ID, "Outcome", null));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void customerCannotUnfreeze() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
-
-            assertThrows(AuthException.class, () -> service.unfreezeAccount(alice, account.getId(), "Outcome", null));
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
+            assertThrows(AuthException.class, () -> service.unfreezeAccount(alice, ACCOUNT_ID, "Outcome", null));
+            verifyNoInteractions(accountDAO, logDAO, noteService);
         }
 
         @Test
         void noteFailureKeepsUnfreezeAndWarns() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "10");
-            noteService.fail = true;
+            stored(alice, BankAccount.Status.FROZEN, "10");
+            logsSucceed();
+            when(noteService.createNote(any(), anyLong(), any(), any(), any()))
+                    .thenThrow(new RuntimeException("mongo down"));
 
-            Result<BankAccount> result = service.unfreezeAccount(employee, account.getId(), "Outcome", null);
+            Result<BankAccount> result = service.unfreezeAccount(employee, ACCOUNT_ID, "Outcome", null);
 
-            assertEquals(BankAccount.Status.ACTIVE, storedStatus(account.getId()));
+            assertEquals(BankAccount.Status.ACTIVE, savedStatus());
             assertEquals(1, result.warnings().size());
+            assertTrue(result.warnings().get(0).contains(NOTE_FAILED));
         }
     }
 
@@ -544,158 +680,60 @@ class AccountServiceTest {
     class CloseAccount {
         @Test
         void ownerClosesEmptyAccount() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "0.00");
+            BankAccount account = stored(alice, BankAccount.Status.ACTIVE, "0.00");
 
-            BankAccount closed = service.closeAccount(alice, account.getId());
+            BankAccount closed = service.closeAccount(alice, ACCOUNT_ID);
 
-            assertEquals(BankAccount.Status.CLOSED, closed.status);
-            assertEquals(BankAccount.Status.CLOSED, storedStatus(account.getId()));
+            assertSame(account, closed);
+            assertEquals(BankAccount.Status.CLOSED, savedStatus());
         }
 
         @Test
         void accountWithBalanceCannotBeClosed() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "0.01");
+            stored(alice, BankAccount.Status.ACTIVE, "0.01");
 
-            assertThrows(InvalidOperationException.class, () -> service.closeAccount(alice, account.getId()));
-            assertEquals(BankAccount.Status.ACTIVE, storedStatus(account.getId()));
+            assertThrows(InvalidOperationException.class, () -> service.closeAccount(alice, ACCOUNT_ID));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void alreadyClosedIsRejected() {
-            BankAccount account = seed(alice, BankAccount.Status.CLOSED, "0");
-            assertThrows(InvalidOperationException.class, () -> service.closeAccount(alice, account.getId()));
+            stored(alice, BankAccount.Status.CLOSED, "0");
+
+            assertThrows(InvalidOperationException.class, () -> service.closeAccount(alice, ACCOUNT_ID));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void customerCannotCloseFrozenAccount() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "0");
+            stored(alice, BankAccount.Status.FROZEN, "0");
 
-            assertThrows(InvalidOperationException.class, () -> service.closeAccount(alice, account.getId()));
-            assertEquals(BankAccount.Status.FROZEN, storedStatus(account.getId()));
+            InvalidOperationException e = assertThrows(InvalidOperationException.class,
+                    () -> service.closeAccount(alice, ACCOUNT_ID));
+            assertTrue(e.getMessage().contains("contact the bank"));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void employeeCanCloseFrozenEmptyAccount() {
-            BankAccount account = seed(alice, BankAccount.Status.FROZEN, "0");
+            stored(alice, BankAccount.Status.FROZEN, "0");
 
-            service.closeAccount(employee, account.getId());
+            service.closeAccount(employee, ACCOUNT_ID);
 
-            assertEquals(BankAccount.Status.CLOSED, storedStatus(account.getId()));
+            assertEquals(BankAccount.Status.CLOSED, savedStatus());
         }
 
         @Test
         void otherCustomerCannotClose() {
-            BankAccount account = seed(alice, BankAccount.Status.ACTIVE, "0");
+            stored(alice, BankAccount.Status.ACTIVE, "0");
 
-            assertThrows(AuthException.class, () -> service.closeAccount(bob, account.getId()));
-            assertEquals(BankAccount.Status.ACTIVE, storedStatus(account.getId()));
+            assertThrows(AuthException.class, () -> service.closeAccount(bob, ACCOUNT_ID));
+            verify(accountDAO, never()).update(any());
         }
 
         @Test
         void missingAccountThrowsNotFound() {
-            assertThrows(NotFoundException.class, () -> service.closeAccount(alice, 404));
-        }
-    }
-
-
-    // fakes //
-
-    static class FakeUserDAO implements UserDAO {
-        private final Map<Long, User> users = new LinkedHashMap<>();
-
-        User add(long id, String username, User.Type type) {
-            User user = new User(id, new User.Name(username, "Test"), new User.Credentials(username, "hash"), type);
-            users.put(id, user);
-            return user;
-        }
-
-        @Override public boolean create(User u) { users.put((long) users.size() + 1, u); return true; }
-        @Override public Optional<User> findById(long id) { return Optional.ofNullable(users.get(id)); }
-        @Override public Optional<User> findByUsername(String username) {
-            return users.values().stream().filter(u -> u.credentials().username().equals(username)).findFirst();
-        }
-        @Override public List<User> findAll() { return new ArrayList<>(users.values()); }
-        @Override public void update(User u) { users.put(u.id(), u); }
-        @Override public void delete(User u) { users.remove(u.id()); }
-    }
-
-    // stores copies so tests only see changes that were persisted through update()
-    static class FakeBankAccountDAO implements BankAccountDAO {
-        private final Map<Long, BankAccount> accounts = new LinkedHashMap<>();
-        private long nextId = 100;
-        boolean failCreate;
-
-        BankAccount seed(User owner, BankAccount.Type type, BankAccount.Status status, BigDecimal balance) {
-            BankAccount account = new BankAccount(owner, nextId++, type.name(), balance, status);
-            accounts.put(account.getId(), copy(account));
-            return copy(account);
-        }
-
-        @Override public BankAccount create(BankAccount a) {
-            if (failCreate) return null;
-            return seed(a.getUser(), a.type, a.status, a.getBalance());
-        }
-        @Override public Optional<BankAccount> findById(long id) {
-            return Optional.ofNullable(accounts.get(id)).map(FakeBankAccountDAO::copy);
-        }
-        @Override public List<BankAccount> findByUserId(long id) {
-            return accounts.values().stream().filter(a -> a.getUser().id() == id).map(FakeBankAccountDAO::copy).toList();
-        }
-        @Override public List<BankAccount> findAll() {
-            return accounts.values().stream().map(FakeBankAccountDAO::copy).toList();
-        }
-        @Override public void update(BankAccount a) {
-            if (!accounts.containsKey(a.getId())) throw new RuntimeException("not found");
-            accounts.put(a.getId(), copy(a));
-        }
-        @Override public void delete(BankAccount a) { accounts.remove(a.getId()); }
-
-        private static BankAccount copy(BankAccount a) {
-            return new BankAccount(a.getUser(), a.getId(), a.type.name(), a.getBalance(), a.status);
-        }
-    }
-
-    static class FakeActivityLogDAO implements ActivityLogDAO {
-        final List<ActivityLog> logs = new ArrayList<>();
-        boolean fail;
-
-        ActivityLog only() {
-            assertEquals(1, logs.size());
-            return logs.get(0);
-        }
-
-        @Override public boolean create(ActivityLog log) {
-            if (fail) throw new RuntimeException("mongo down");
-            return logs.add(log);
-        }
-        @Override public List<ActivityLog> filterByBankAccount(long id) { return List.of(); }
-        @Override public List<ActivityLog> filterByEmployee(long id) { return List.of(); }
-        @Override public List<ActivityLog> filter(ActivityLog.ActionType type) { return List.of(); }
-        @Override public List<ActivityLog> filter(Instant start, Instant end) { return List.of(); }
-    }
-
-    static class FakeNoteService extends NoteService {
-        record Call(User employee, long accountId, String text, Long transactionId, List<String> tags) {}
-
-        final List<Call> calls = new ArrayList<>();
-        boolean fail;
-
-        FakeNoteService(AuthService authService) {
-            super(null, null, null, null, authService);
-        }
-
-        Call only() {
-            assertEquals(1, calls.size());
-            return calls.get(0);
-        }
-
-        @Override
-        public Result<AccountNote> createNote(User employee, long accountId, String text, Long transactionId,
-                                              List<String> tags) {
-            if (fail) throw new RuntimeException("mongo down");
-            calls.add(new Call(employee, accountId, text, transactionId, List.copyOf(tags)));
-            return new Result<>(new AccountNote(null, accountId, employee.id(), text, Instant.now(), transactionId, tags),
-                    List.of());
+            assertThrows(NotFoundException.class, () -> service.closeAccount(alice, ACCOUNT_ID));
         }
     }
 }

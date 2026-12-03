@@ -26,15 +26,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static service.ServiceUtil.requireAccount;
+import static service.ServiceUtil.requireRange;
+import static service.ServiceUtil.requireText;
+
 /**
  * For employees to create, find and manage notes about accounts, and to read the activity log.
- * Notes are append-only (US-38): mistakes are fixed with {@link #correctNote}, never by editing or deleting.
- * Every method is employee-only (US-39).
+ * Notes are append-only: mistakes are fixed with correctNote(), never by editing or deleting.
+ * Every method here is employee-only.
  */
 public class NoteService {
 
     public static final String SUSPICIOUS_TAG = "suspicious-activity";
     public static final String RESOLVED_TAG = "resolved";
+    private static final String NOTE_TEXT_REQUIRED = "Note text is required";
 
     /** Starter tags suggested to employees when writing a note (US-35). */
     public static final List<String> SUGGESTED_TAGS = List.of(
@@ -67,12 +72,12 @@ public class NoteService {
                                           List<String> tags) {
         User verified = authService.requireEmployee(employee);
 
-        BankAccount account = requireAccount(accountId);
+        BankAccount account = requireAccount(bankAccountDAO, accountId);
         if (transactionId != null)
             requireTransactionOnAccount(transactionId, accountId);
 
-        AccountNote note = new AccountNote(null, accountId, verified.id(), requireText(text), Instant.now(),
-                transactionId, normalizeTags(tags));
+        AccountNote note = new AccountNote(null, accountId, verified.id(), requireText(text, NOTE_TEXT_REQUIRED),
+                Instant.now(), transactionId, normalizeTags(tags));
         return save(verified, account, note, "Created note " + note.id() + " " + note.tags());
     }
 
@@ -81,11 +86,11 @@ public class NoteService {
         User verified = authService.requireEmployee(employee);
 
         AccountNote original = requireNote(originalNoteId);
-        BankAccount account = requireAccount(original.bankAccountId());
+        BankAccount account = requireAccount(bankAccountDAO, original.bankAccountId());
 
         List<String> newTags = (tags == null || tags.isEmpty()) ? original.tags() : normalizeTags(tags);
-        AccountNote correction = new AccountNote(null, original.bankAccountId(), verified.id(), requireText(text),
-                Instant.now(), original.transactionId(), newTags, original.id());
+        AccountNote correction = new AccountNote(null, original.bankAccountId(), verified.id(),
+                requireText(text, NOTE_TEXT_REQUIRED), Instant.now(), original.transactionId(), newTags, original.id());
         return save(verified, account, correction,
                 "Created note " + correction.id() + " correcting note " + original.id() + " " + newTags);
     }
@@ -96,7 +101,7 @@ public class NoteService {
     public List<AccountNote> getAllNotes(User employee, long accountId) {
         authService.requireEmployee(employee);
 
-        requireAccount(accountId);
+        requireAccount(bankAccountDAO, accountId);
         return accountNoteDAO.filter(accountId);
     }
 
@@ -106,7 +111,7 @@ public class NoteService {
      */
     public List<NoteThread> getNoteThreads(User employee, long accountId) {
         authService.requireEmployee(employee);
-        requireAccount(accountId);
+        requireAccount(bankAccountDAO, accountId);
 
         List<AccountNote> notes = accountNoteDAO.filter(accountId);
         Map<String, AccountNote> byId = new HashMap<>();
@@ -168,7 +173,7 @@ public class NoteService {
     public List<AccountNote> searchByTags(User employee, boolean matchAllTags, List<String> tags, long accountId) {
         authService.requireEmployee(employee);
         String[] normalized = searchTags(tags);
-        requireAccount(accountId);
+        requireAccount(bankAccountDAO, accountId);
         return accountNoteDAO.filter(accountId, matchAllTags, normalized);
     }
 
@@ -180,7 +185,7 @@ public class NoteService {
     public List<AccountNote> searchByTimeRange(User employee, long accountId, Instant start, Instant end) {
         authService.requireEmployee(employee);
         requireRange(start, end);
-        requireAccount(accountId);
+        requireAccount(bankAccountDAO, accountId);
         return accountNoteDAO.filter(accountId, start, end);
     }
 
@@ -235,7 +240,7 @@ public class NoteService {
 
     public List<ActivityLog> getActivityForAccount(User employee, long accountId) {
         authService.requireEmployee(employee);
-        requireAccount(accountId);
+        requireAccount(bankAccountDAO, accountId);
 
         return activityLogDAO.filterByBankAccount(accountId);
     }
@@ -291,19 +296,6 @@ public class NoteService {
         return normalizeTags(tags).toArray(String[]::new);
     }
 
-    private static String requireText(String text) {
-        if (text == null || text.isBlank())
-            throw new ValidationException("Note text is required");
-        return text.trim();
-    }
-
-    private static void requireRange(Instant start, Instant end) {
-        if (start == null || end == null)
-            throw new ValidationException("Both a start and end date are required");
-        if (start.isAfter(end))
-            throw new ValidationException("Start date must be before end date");
-    }
-
     private AccountNote requireNote(String noteId) {
         if (noteId == null || noteId.isBlank())
             throw new ValidationException("A note ID is required");
@@ -326,12 +318,6 @@ public class NoteService {
 
     private static List<AccountNote> oldestFirst(List<AccountNote> notes) {
         return notes.stream().sorted(Comparator.comparing(AccountNote::timestamp)).toList();
-    }
-
-    // MongoDB can't enforce foreign keys into PostgreSQL, so references are checked here
-    private BankAccount requireAccount(long accountId) {
-        return bankAccountDAO.findById(accountId)
-                .orElseThrow(() -> new NotFoundException("Account " + accountId + " not found"));
     }
 
     private void requireTransactionOnAccount(long transactionId, long accountId) {
