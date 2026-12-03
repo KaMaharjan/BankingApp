@@ -3,7 +3,7 @@ package model;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.Locale;
+
 
 public class BankAccount {
     public enum Type {
@@ -40,8 +40,5 @@ public class BankAccount {
 
     public BigDecimal getBalance() { return balance; }
 
-    @Override
-    public String toString() {
-        return "Account ID: " + id + " | Type: " + type + " | Status: " + status + " | Balance: " + balance;
-    }
+    public void setBalance(BigDecimal balance) { this.balance = balance; }
 }
