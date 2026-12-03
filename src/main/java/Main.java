@@ -13,7 +13,8 @@ public class Main {
             TransactionRunner tx = new TransactionRunner(config.sqlConnection());
             AuthService authService = new AuthService(config.userDAO());
             NoteService noteService = new NoteService(
-                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(), authService
+                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(),
+                    config.bankAccountDAO(), authService
             );
             AccountService accountService = new AccountService(
                     config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService, noteService

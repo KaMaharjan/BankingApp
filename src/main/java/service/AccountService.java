@@ -13,7 +13,6 @@ import model.BankAccount;
 import model.User;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,17 +26,17 @@ public class AccountService {
 
     private final BankAccountDAO bankAccountDAO;
     private final UserDAO userDAO;
-    private final ActivityLogDAO activityLogDAO;
     private final AuthService authService;
     private final NoteService noteService;
+    private final ActivityRecorder activity;
 
     public AccountService(BankAccountDAO baDAO, UserDAO userDAO, ActivityLogDAO alDAO,
                           AuthService authService, NoteService noteService) {
         this.bankAccountDAO = baDAO;
         this.userDAO = userDAO;
-        this.activityLogDAO = alDAO;
         this.authService = authService;
         this.noteService = noteService;
+        this.activity = new ActivityRecorder(alDAO);
     }
 
     public BankAccount openAccount(User customer, BankAccount.Type type) {
@@ -215,8 +214,7 @@ public class AccountService {
             allTags.addAll(tags);
 
         try {
-            noteService.createNote(employee, accountId, note, null, allTags);
-            return List.of();
+            return noteService.createNote(employee, accountId, note, null, allTags).warnings();
         } catch (RuntimeException e) {
             return List.of("Account status was changed, but the note could not be saved; please re-enter it.");
         }
@@ -224,12 +222,6 @@ public class AccountService {
 
     private List<String> log(User employee, ActivityLog.ActionType action, Long accountId, Long customerId,
                              String details) {
-        try {
-            ActivityLog entry = new ActivityLog(null, employee.id(), action, accountId, customerId, Instant.now(), details);
-            if (activityLogDAO.create(entry))
-                return List.of();
-        } catch (RuntimeException ignored) {
-        }
-        return List.of("Action succeeded, but the activity log could not be recorded.");
+        return activity.record(employee, action, accountId, customerId, details);
     }
 }

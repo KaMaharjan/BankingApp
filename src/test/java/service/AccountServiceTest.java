@@ -672,8 +672,6 @@ class AccountServiceTest {
         @Override public List<ActivityLog> filterByEmployee(long id) { return List.of(); }
         @Override public List<ActivityLog> filter(ActivityLog.ActionType type) { return List.of(); }
         @Override public List<ActivityLog> filter(Instant start, Instant end) { return List.of(); }
-        @Override public void delete(ActivityLog log) { }
-        @Override public void deleteAll(long id) { }
     }
 
     static class FakeNoteService extends NoteService {
@@ -683,7 +681,7 @@ class AccountServiceTest {
         boolean fail;
 
         FakeNoteService(AuthService authService) {
-            super(null, null, null, authService);
+            super(null, null, null, null, authService);
         }
 
         Call only() {
@@ -692,10 +690,12 @@ class AccountServiceTest {
         }
 
         @Override
-        public AccountNote createNote(User employee, long accountId, String text, Long transactionId, List<String> tags) {
+        public Result<AccountNote> createNote(User employee, long accountId, String text, Long transactionId,
+                                              List<String> tags) {
             if (fail) throw new RuntimeException("mongo down");
             calls.add(new Call(employee, accountId, text, transactionId, List.copyOf(tags)));
-            return new AccountNote(null, accountId, employee.id(), text, Instant.now(), transactionId, tags);
+            return new Result<>(new AccountNote(null, accountId, employee.id(), text, Instant.now(), transactionId, tags),
+                    List.of());
         }
     }
 }
