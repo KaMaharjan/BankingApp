@@ -1,6 +1,8 @@
 package dao.postgres;
 
 import dao.TransactionDAO;
+import exception.DataAccessException;
+import exception.NotFoundException;
 import model.Transaction;
 
 import java.sql.*;
@@ -30,7 +32,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
             statement.setTimestamp(5, Timestamp.from(transaction.date()));
             return statement.executeUpdate() == 1;
         }catch(SQLException e){
-            throw new RuntimeException("Unable to create transaction.", e);
+            throw new DataAccessException("Unable to create transaction." + e);
         }
     }
 
@@ -48,7 +50,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
                 return Optional.empty();
             }
         }catch(SQLException e){
-            throw new RuntimeException("Unable to find transaction " + id, e);
+            throw new NotFoundException("Unable to find transaction " + id + e);
         }
     }
 
@@ -66,7 +68,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
                 }
             }
         }catch(SQLException e){
-            throw new RuntimeException("Unable to find transactions for account " + id, e);
+            throw new NotFoundException("Unable to find transactions for account " + id + e);
         }
         return transactions;
     }
@@ -86,7 +88,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
                 }
             }
         }catch(SQLException e){
-            throw new RuntimeException("Unable to find transactions within time frame " + start + " to " + end, e);
+            throw new NotFoundException("Unable to find transactions within time frame " + start + " to " + end + e);
         }
         return transactions;
     }

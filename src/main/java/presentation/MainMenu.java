@@ -1,5 +1,7 @@
 package presentation;
 
+import exception.AuthException;
+import model.User;
 import service.AuthService;
 
 public class MainMenu {
@@ -31,17 +33,46 @@ public class MainMenu {
     }
 
     private void handleLogin() {
-        System.out.println("Please enter your username: ");
-
-        System.out.println("Please enter your password: ");
-        // TODO: read username/password, call auth.login(...)
-        // TODO: on success, session.login(user), then route by user.type():
-        //       CUSTOMER -> customerMenu.run(); EMPLOYEE -> employeeMenu.run();
-        //       session.logout() when the sub-menu returns
-        // TODO: on empty Optional, print "Invalid username or password."
+        String username = in.readString("Please enter your username:");
+        String password = in.readString("Please enter your password:");
+        try{
+            User user = auth.login(username,password);
+            session.login(user);
+        }catch(AuthException e){
+            System.out.println("Invalid username or password.");
+            return;
+        }
+        try{
+            if(session.getCurrentUser().type() == User.Type.CUSTOMER){
+                customerMenu.run();
+            }else{
+                employeeMenu.run();
+            }
+        }finally{
+            session.logout();
+        }
     }
 
     private void handleRegister() {
-        // TODO: read fields, call auth.register(...), catch exceptions and print message
+        String fName = in.readString("Please enter your first name:");
+        String lName = in.readString("Please enter your last name:");
+        String username = in.readString("Please enter your username:");
+        String password = in.readString("Please enter your password:");
+        User newCustomer;
+        try{
+            newCustomer = auth.registerCustomer(fName, lName, username, password);
+        }catch(AuthException e){
+            System.out.println("Registration failed.");
+            return;
+        }
+
+        session.login(newCustomer);
+        System.out.println("Registration successful. Welcome, " + fName + "!");
+        try{
+            customerMenu.run();
+        }finally{
+            session.logout();
+        }
+
     }
 }

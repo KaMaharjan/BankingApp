@@ -25,8 +25,8 @@ public class Main {
             // presentation layer loop - takes references to all services
             ConsoleInput in = new ConsoleInput();
             Session session = new Session();
-            CustomerMenu customerMenu = new CustomerMenu(in, session, accountService);
-            EmployeeMenu employeeMenu = new EmployeeMenu(in, session, accountService);
+            CustomerMenu customerMenu = new CustomerMenu(in, session, accountService, transactionService);
+            EmployeeMenu employeeMenu = new EmployeeMenu(in, session, accountService, transactionService);
             MainMenu mainMenu = new MainMenu(in, session, authService, customerMenu, employeeMenu);
 
             mainMenu.run();

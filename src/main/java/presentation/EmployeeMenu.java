@@ -1,32 +1,108 @@
 package presentation;
 
+import exception.NotFoundException;
+import exception.ValidationException;
+import model.User;
 import service.AccountService;
+import service.TransactionService;
+
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
 
 public class EmployeeMenu {
     private final ConsoleInput in;
     private final Session session;
-    private final AccountService employees;
+    private final AccountService accountService;
+    private final TransactionService transactions;
 
     // constructor
-    public EmployeeMenu(ConsoleInput in, Session session, AccountService employees) {
+    public EmployeeMenu(ConsoleInput in, Session session, AccountService accountService,  TransactionService transactions) {
         this.in = in;
         this.session = session;
-        this.employees = employees;
+        this.accountService = accountService;
+        this.transactions = transactions;
     }
     public void run() {
         boolean loggedIn = true;
+        User u = session.getCurrentUser();
         while (loggedIn) {
-            System.out.println("1. View accounts\n2. Open account\n3. Deposit\n4. Withdraw\n"
-                    + "5. Transfer\n6. Transaction history\n7. Logout");
+            System.out.println("1. Look up customers\n2. Look up accounts\n3. Wire transfer funds\n4. Freeze an account"
+            +"\n5. Unfreeze an account\n6. Create account note\n 7. View account notes\n8. Search notes by tag"
+            +"\n9. View activity logs\n10. Logout");
             try {
                 switch (in.readInt("Choose: ")) {
-                    case 1 -> { /* TODO */ }
-                    case 2 -> { /* TODO */ }
-                    case 3 -> { /* TODO */ }
-                    case 4 -> { /* TODO */ }
-                    case 5 -> { /* TODO */ }
-                    case 6 -> { /* TODO */ }
-                    case 7 -> loggedIn = false;
+                    case 1 -> {
+                        String username = in.readString("Enter the username to lookup: ");
+                        try {
+                            accountService.findCustomer(u, username);
+                        }catch(ValidationException | NotFoundException e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 2 -> {
+                        long id = in.readLong("Enter the id to lookup: ");
+                        try{
+                            accountService.getAccount(u, id);
+                        }catch(NotFoundException e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 3 -> {
+                        try {
+                            long withdrawId = in.readLong("Enter the BankAccount ID to withdraw from: ");
+                            long depositId = in.readLong("Enter the BankAccount ID to deposit to: ");
+                            BigDecimal amount = in.readBigDecimal("Enter the amount to transfer: ");
+                            transactions.transfer(u, withdrawId, depositId, amount);
+                        }catch(NumberFormatException e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 4 -> {
+                        long bankId = in.readLong("Enter the BankAccount ID to freeze: ");
+                        String note =  in.readString("Enter a note to explain the reason for freezing: ");
+                        String tagsInput = in.readString("Enter tags (comma-separated): ");
+                        List<String> tags = Arrays.stream(tagsInput.split(","))
+                                .map(String::trim)
+                                .filter(tag -> !tag.isEmpty())
+                                .distinct()
+                                .toList();
+                        try{
+                            accountService.freezeAccount(u, bankId, note, tags);
+                        }catch(ValidationException e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 5 -> {
+                        long bankId = in.readLong("Enter the BankAccount ID to unfreeze: ");
+                        String note =  in.readString("Enter a note to explain the reason for unfreezing: ");
+                        String tagsInput = in.readString("Enter tags (comma-separated): ");
+                        List<String> tags = Arrays.stream(tagsInput.split(","))
+                                .map(String::trim)
+                                .filter(tag -> !tag.isEmpty())
+                                .distinct()
+                                .toList();
+                        try{
+                            accountService.unfreezeAccount(u, bankId, note, tags);
+                        }catch(ValidationException e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 6 -> {
+                        long bankId = in.readLong("Enter the BankAccount ID");
+                        String note =  in.readString("Enter note: ");
+                        String tagsInput = in.readString("Enter tags (comma-separated): ");
+                        List<String> tags = Arrays.stream(tagsInput.split(","))
+                                .map(String::trim)
+                                .filter(tag -> !tag.isEmpty())
+                                .distinct()
+                                .toList();
+                        accountService.noteService.
+                    }
+                    case 7 -> { /* TODO */ }
+                    case 8 -> { /* TODO */ }
+                    case 9 -> { /* TODO */ }
+                    case 10 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
                 }
             } catch (RuntimeException e) {

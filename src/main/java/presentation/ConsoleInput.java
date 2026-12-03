@@ -27,8 +27,8 @@ public class ConsoleInput {
         }
     }
     public long readLong(String prompt){
-        System.out.print(prompt);
         while(true){
+            System.out.print(prompt);
             try{
                 return Long.parseLong(sc.nextLine().trim());
             }catch (NumberFormatException e){
@@ -37,11 +37,11 @@ public class ConsoleInput {
         }
     }
     public BigDecimal readBigDecimal(String prompt){
-        System.out.print(prompt);
         while(true){
+            System.out.print(prompt);
             try{
                 BigDecimal bd = new BigDecimal(sc.nextLine().trim());
-                if(bd.signum() < 0){
+                if(bd.signum() <= 0){
                     System.out.print("Amount must be greater than zero.");
                 }else if(bd.stripTrailingZeros().scale() > 2){
                     System.out.print("Amount can have at most 2 decimal places.");
