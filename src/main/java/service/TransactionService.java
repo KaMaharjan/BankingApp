@@ -86,7 +86,7 @@ public class TransactionService {
 
         BankAccount from = accountService.getActiveAccount(verified, fromAccountId);
         BankAccount to = accountService.getTransferTarget(verified, toAccountId);
-        List<Transaction> legs = moveFunds(from, to, value, verified.id());
+        List<Transaction> transactions = moveFunds(from, to, value, verified.id());
 
         List<String> warnings = new ArrayList<>(activity.record(verified, ActivityLog.ActionType.WIRE_TRANSFER,
                 from.getId(), from.getUser().id(),
@@ -94,7 +94,7 @@ public class TransactionService {
         // TODO: pass the withdrawal leg's transaction id once TransactionDAO.create returns it
         warnings.addAll(createNoteOrWarn(noteService, verified, from.getId(), text, noteTags,
                 "The wire transfer completed, but the note could not be saved; please re-enter it."));
-        return new Result<>(legs, List.copyOf(warnings));
+        return new Result<>(transactions, List.copyOf(warnings));
     }
 
     public Result<List<Transaction>> getHistory(User user, long accountId) {
