@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TransactionDAO {
-    boolean create(Transaction transaction);
+    Transaction create(Transaction transaction);
     Optional<Transaction> findById(long id);
     List<Transaction> findByAccountId(long id);
     List<Transaction> filter(Instant start, Instant endD); // date range

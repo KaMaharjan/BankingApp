@@ -29,4 +29,5 @@ public record AccountNote(
                        Long transactionId, List<String> tags) {
         this(id, bankAccountId, authorId, note, timestamp, transactionId, tags, null);
     }
+
 }

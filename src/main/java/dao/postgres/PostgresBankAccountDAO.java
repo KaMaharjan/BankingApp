@@ -2,6 +2,7 @@ package dao.postgres;
 
 import dao.BankAccountDAO;
 import dao.UserDAO;
+import exception.DataAccessException;
 import model.BankAccount;
 import model.User;
 
@@ -24,16 +25,29 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
     }
 
     @Override
-    public boolean create(BankAccount bankAccount) {
-        String sql = "INSERT INTO bank_account (user_id, account_type) VALUES (?, ?)";
+    public BankAccount create(BankAccount bankAccount) {
+        String sql = "INSERT INTO bank_account (user_id, account_type) VALUES (?, ?) RETURNING *";
         try (
                 PreparedStatement statement = connection.prepareStatement(sql)
         ) {
             statement.setLong(1, bankAccount.getUser().id());
             statement.setString(2, bankAccount.type.name());
-            return statement.executeUpdate() == 1;
+            try(ResultSet rs = statement.executeQuery()) {
+                if(rs.next()) {
+                    User u = userDAO.findById(rs.getLong("user_id")).orElseThrow(()
+                            -> new DataAccessException("User not found."));
+                    return new BankAccount(
+                            u,
+                            rs.getLong("id"),
+                            rs.getString("account_type").toLowerCase(),
+                            rs.getBigDecimal("balance"),
+                            BankAccount.Status.valueOf(rs.getString("status"))
+                    );
+                }
+                throw new DataAccessException("Account insertion returned no results.");
+            }
         } catch (SQLException e){
-            throw new RuntimeException("Unable to create bank account: " + e.getMessage());
+            throw new DataAccessException("Unable to create bank account: " + e.getMessage());
         }
     }
 

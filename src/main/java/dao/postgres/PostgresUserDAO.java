@@ -3,8 +3,11 @@ package dao.postgres;
 
 import dao.UserDAO;
 import config.postgres.PostgresDatabaseConnection;
+import exception.DataAccessException;
+import exception.NotFoundException;
 import model.User;
 
+import javax.xml.crypto.Data;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -23,22 +26,27 @@ public class PostgresUserDAO implements UserDAO {
     }
 
     @Override
-    public boolean create(User u) {
+    public User create(User u) {
         String sql = "INSERT INTO users (first_name, last_name, username, password, type) VALUES (?, ?, ?, ?, ?)";
         // nested try statements to autoclose statements
         try (
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+            PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, u.name().firstName());
             statement.setString(2, u.name().lastName());
             statement.setString(3, u.credentials().username());
             statement.setString(4, u.credentials().password());
             statement.setString(5, u.type().name());
-            return statement.executeUpdate() == 1;
+            try(ResultSet rs = statement.executeQuery()) {
+                if (rs.next()) {
+                    return mapRow(rs);
+                }
+                throw new DataAccessException("User insertion returned no results.");
+            }
         } catch (SQLException e) {
             if (UNIQUE_VIOLATION.equals(e.getSQLState())) { // username already taken
-                return false;
+                throw new DataAccessException("Username already exists.");
             }
-            throw new RuntimeException("Unable to create user", e);
+            throw new DataAccessException("Unable to create user" + e);
         }
     }
 
@@ -57,7 +65,7 @@ public class PostgresUserDAO implements UserDAO {
                 return Optional.empty();
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Unable to find user " + id, e);
+            throw new NotFoundException("Unable to find user " + id + e);
         }
     }
 
@@ -75,7 +83,7 @@ public class PostgresUserDAO implements UserDAO {
                 return Optional.empty();
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Unable to find user " + username, e);
+            throw new NotFoundException("Unable to find user " + username + e);
         }
     }
 
@@ -93,7 +101,7 @@ public class PostgresUserDAO implements UserDAO {
                 }
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Unable to list users", e);
+            throw new DataAccessException("Unable to list users" + e);
         }
         return list;
     }
@@ -110,10 +118,10 @@ public class PostgresUserDAO implements UserDAO {
             statement.setString(4, u.credentials().password());
             statement.setLong(5, u.id());
             if (statement.executeUpdate() == 0) {
-                throw new RuntimeException("User " + u.id() + " not found");
+                throw new NotFoundException("User " + u.id() + " not found");
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Unable to update user " + u.id(), e);
+            throw new DataAccessException("Unable to update user " + u.id() + e);
         }
     }
 
@@ -125,10 +133,10 @@ public class PostgresUserDAO implements UserDAO {
         ) {
             statement.setLong(1, u.id());
             if (statement.executeUpdate() == 0) {
-                throw new RuntimeException("User " + u.id() + " not found");
+                throw new NotFoundException("User " + u.id() + " not found");
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Unable to delete user " + u.id(), e);
+            throw new DataAccessException("Unable to delete user " + u.id() +  e);
         }
     }
 
