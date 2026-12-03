@@ -57,8 +57,8 @@ class NoteServiceTest {
         account = new BankAccount(customer, ACCOUNT_ID, "checking", BigDecimal.TEN, BankAccount.Status.ACTIVE);
 
         // real AuthService so role checks run as they do in the app; lenient since not every test logs in
-        lenient().when(userDAO.findByUsername("emp")).thenReturn(Optional.of(employee));
-        lenient().when(userDAO.findByUsername("cust")).thenReturn(Optional.of(customer));
+        lenient().when(userDAO.findById(employee.id())).thenReturn(Optional.of(employee));
+        lenient().when(userDAO.findById(customer.id())).thenReturn(Optional.of(customer));
 
         service = new NoteService(noteDAO, logDAO, transactionDAO, accountDAO, new AuthService(userDAO));
     }
