@@ -19,15 +19,12 @@ public class NoteService {
     private final ActivityLogDAO activityLogDAO;
     private final TransactionDAO transactionDAO;
     private final AuthService authService;
-    private final AccountService accountService;
 
-    public NoteService(AccountNoteDAO anDAO, ActivityLogDAO alDAO, TransactionDAO tDAO,
-                       AuthService authService, AccountService accountService) {
+    public NoteService(AccountNoteDAO anDAO, ActivityLogDAO alDAO, TransactionDAO tDAO, AuthService authService) {
         this.accountNoteDAO = anDAO;
         this.activityLogDAO = alDAO;
         this.transactionDAO = tDAO;
         this.authService = authService;
-        this.accountService = accountService;
     }
 
     public AccountNote createNote(User employee, long accountId, String text, Long transactionId, List<String> tags) {
