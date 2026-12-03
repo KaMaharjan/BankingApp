@@ -13,9 +13,13 @@ import model.BankAccount;
 import model.User;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+
+import static service.ServiceUtil.createNoteOrWarn;
+import static service.ServiceUtil.requireAccount;
+import static service.ServiceUtil.requireText;
+import static service.ServiceUtil.withTag;
 
 /**
  * Service for account ownership and status functionality
@@ -27,17 +31,17 @@ public class AccountService {
 
     private final BankAccountDAO bankAccountDAO;
     private final UserDAO userDAO;
-    private final ActivityLogDAO activityLogDAO;
     private final AuthService authService;
     private final NoteService noteService;
+    private final ActivityRecorder activity;
 
     public AccountService(BankAccountDAO baDAO, UserDAO userDAO, ActivityLogDAO alDAO,
                           AuthService authService, NoteService noteService) {
         this.bankAccountDAO = baDAO;
         this.userDAO = userDAO;
-        this.activityLogDAO = alDAO;
         this.authService = authService;
         this.noteService = noteService;
+        this.activity = new ActivityRecorder(alDAO);
     }
 
     public BankAccount openAccount(User customer, BankAccount.Type type) {
@@ -66,8 +70,8 @@ public class AccountService {
 
         List<String> warnings;
         if (verified.type() == User.Type.EMPLOYEE)
-            warnings = log(verified, ActivityLog.ActionType.ACCOUNT_VIEW, account.getId(), account.getUser().id(),
-                    "Viewed account " + accountId);
+            warnings = activity.record(verified, ActivityLog.ActionType.ACCOUNT_VIEW, account.getId(),
+                    account.getUser().id(), "Viewed account " + accountId);
         else warnings = List.of();
         return new Result<>(account, warnings);
     }
@@ -92,7 +96,7 @@ public class AccountService {
     BankAccount getTransferTarget(User user, long accountId) {
         authService.requireUser(user);
 
-        BankAccount account = findAccount(accountId);
+        BankAccount account = requireAccount(bankAccountDAO, accountId);
         if (account.status != BankAccount.Status.ACTIVE)
             throw new InvalidOperationException("Account " + accountId + " cannot receive transfers");
         return account;
@@ -118,7 +122,7 @@ public class AccountService {
 
         return new Result<>(
                 bankAccountDAO.findByUserId(customer.id()),
-                log(verified, ActivityLog.ActionType.ACCOUNT_VIEW, null, customer.id(),
+                activity.record(verified, ActivityLog.ActionType.ACCOUNT_VIEW, null, customer.id(),
                 "Viewed accounts for customer " + customer.credentials().username())
         );
     }
@@ -128,26 +132,25 @@ public class AccountService {
 
         return new Result<>(
                 bankAccountDAO.findAll(),
-                log(verified, ActivityLog.ActionType.ACCOUNT_VIEW, null, null,
+                activity.record(verified, ActivityLog.ActionType.ACCOUNT_VIEW, null, null,
                 "Viewed all accounts")
         );
     }
 
 
     public Result<BankAccount> freezeAccount(User employee, long accountId, String note, List<String> tags) {
-        if (note == null || note.isBlank())
-            throw new ValidationException("A note is required to freeze an account, explaining the reason for freezing");
+        String text = requireText(note,
+                "A note is required to freeze an account, explaining the reason for freezing");
 
         return changeStatus(employee, accountId, BankAccount.Status.ACTIVE, BankAccount.Status.FROZEN,
-                ActivityLog.ActionType.ACCOUNT_FREEZE, note, tags, FROZEN_TAG);
+                ActivityLog.ActionType.ACCOUNT_FREEZE, text, tags, FROZEN_TAG);
     }
 
     public Result<BankAccount> unfreezeAccount(User employee, long accountId, String note, List<String> tags) {
-        if (note == null || note.isBlank())
-            throw new ValidationException("A note explaining the outcome is required to unfreeze an account");
+        String text = requireText(note, "A note explaining the outcome is required to unfreeze an account");
 
         return changeStatus(employee, accountId, BankAccount.Status.FROZEN, BankAccount.Status.ACTIVE,
-                ActivityLog.ActionType.ACCOUNT_UNFREEZE, note, tags, UNFROZEN_TAG);
+                ActivityLog.ActionType.ACCOUNT_UNFREEZE, text, tags, UNFROZEN_TAG);
     }
 
     public BankAccount closeAccount(User user, long accountId) {
@@ -171,7 +174,7 @@ public class AccountService {
     // helpers //
 
     private BankAccount requireAccess(User verified, long accountId) {
-        BankAccount account = findAccount(accountId);
+        BankAccount account = requireAccount(bankAccountDAO, accountId);
         boolean isEmployee = verified.type() == User.Type.EMPLOYEE;
         boolean isOwner = verified.type() == User.Type.CUSTOMER && account.getUser().id() == verified.id();
         if (!isEmployee && !isOwner)
@@ -179,17 +182,12 @@ public class AccountService {
         return account;
     }
 
-    private BankAccount findAccount(long accountId) {
-        return bankAccountDAO.findById(accountId)
-                .orElseThrow(() -> new NotFoundException("Account " + accountId + " not found"));
-    }
-
     private Result<BankAccount> changeStatus(User employee, long accountId, BankAccount.Status from,
                                              BankAccount.Status to, ActivityLog.ActionType action,
                                              String note, List<String> tags, String statusTag) {
         User verified = authService.requireEmployee(employee);
 
-        BankAccount account = findAccount(accountId);
+        BankAccount account = requireAccount(bankAccountDAO, accountId);
         if (account.status != from)
             throw new InvalidOperationException(
                     "Account " + accountId + " is " + account.status.name().toLowerCase()
@@ -201,35 +199,10 @@ public class AccountService {
         bankAccountDAO.update(account);
 
         // PostgreSQL is the system of record: Mongo failures past this point become warnings
-        List<String> warnings = new ArrayList<>(log(verified, action, account.getId(), account.getUser().id(),
-                "Account " + accountId + " set to " + to));
-        if (note != null && !note.isBlank())
-            warnings.addAll(addNote(verified, accountId, note, tags, statusTag));
+        List<String> warnings = new ArrayList<>(activity.record(verified, action, account.getId(),
+                account.getUser().id(), "Account " + accountId + " set to " + to));
+        warnings.addAll(createNoteOrWarn(noteService, verified, accountId, note, withTag(statusTag, tags),
+                "Account status was changed, but the note could not be saved; please re-enter it."));
         return new Result<>(account, List.copyOf(warnings));
-    }
-
-    private List<String> addNote(User employee, long accountId, String note, List<String> tags, String statusTag) {
-        List<String> allTags = new ArrayList<>();
-        allTags.add(statusTag);
-        if (tags != null)
-            allTags.addAll(tags);
-
-        try {
-            noteService.createNote(employee, accountId, note, null, allTags);
-            return List.of();
-        } catch (RuntimeException e) {
-            return List.of("Account status was changed, but the note could not be saved; please re-enter it.");
-        }
-    }
-
-    private List<String> log(User employee, ActivityLog.ActionType action, Long accountId, Long customerId,
-                             String details) {
-        try {
-            ActivityLog entry = new ActivityLog(null, employee.id(), action, accountId, customerId, Instant.now(), details);
-            if (activityLogDAO.create(entry))
-                return List.of();
-        } catch (RuntimeException ignored) {
-        }
-        return List.of("Action succeeded, but the activity log could not be recorded.");
     }
 }

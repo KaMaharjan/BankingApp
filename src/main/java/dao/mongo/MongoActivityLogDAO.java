@@ -4,13 +4,16 @@ import com.mongodb.MongoException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import dao.ActivityLogDAO;
+import exception.DataAccessException;
 import model.ActivityLog;
+import org.bson.conversions.Bson;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 import static com.mongodb.client.model.Filters.*;
+import static com.mongodb.client.model.Sorts.descending;
 
 
 public class MongoActivityLogDAO implements ActivityLogDAO {
@@ -26,48 +29,38 @@ public class MongoActivityLogDAO implements ActivityLogDAO {
         try {
             return activityLogs.insertOne(activityLog).wasAcknowledged();
         } catch (MongoException e) {
-            throw new RuntimeException("Mongo - failed to create Activity Log: " + activityLog, e);
+            throw new DataAccessException("Mongo - failed to create Activity Log: " + activityLog, e);
         }
     }
 
     @Override
     public List<ActivityLog> filterByBankAccount(long bankAccountId) {
-        return activityLogs.find(eq("bankAccountId", bankAccountId)).into(new ArrayList<>());
+        return find(eq("bankAccountId", bankAccountId));
     }
 
     @Override
     public List<ActivityLog> filterByEmployee(long employeeId) {
-        return activityLogs.find(eq("employeeId", employeeId)).into(new ArrayList<>());
+        return find(eq("employeeId", employeeId));
     }
 
     @Override
     public List<ActivityLog> filter(ActivityLog.ActionType actionType) {
-        return activityLogs.find(eq("actionType", actionType.name())).into(new ArrayList<>());
+        return find(eq("actionType", actionType.name()));
     }
 
     @Override
     public List<ActivityLog> filter(Instant startDate, Instant endDate) {
-        return activityLogs.find(and(
+        return find(and(
                 gte("timestamp", startDate),
                 lte("timestamp", endDate)
-        )).into(new ArrayList<>());
+        ));
     }
 
-    @Override
-    public void delete(ActivityLog activityLog) {
+    private List<ActivityLog> find(Bson filter) {
         try {
-            activityLogs.deleteOne(eq("_id", activityLog.id()));
+            return activityLogs.find(filter).sort(descending("timestamp")).into(new ArrayList<>());
         } catch (MongoException e) {
-            throw new RuntimeException("Mongo - failed to delete Activity Log: " + activityLog, e);
-        }
-    }
-
-    @Override
-    public void deleteAll(long customerId) {
-        try {
-            activityLogs.deleteMany(eq("customerId", customerId));
-        } catch (MongoException e) {
-            System.out.println("Mongo - failed to delete all logs associated with customer: " + customerId);
+            throw new DataAccessException("Activity logs could not be loaded, please try again.", e);
         }
     }
 }

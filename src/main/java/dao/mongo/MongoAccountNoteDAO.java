@@ -1,14 +1,19 @@
 package dao.mongo;
 
 import com.mongodb.MongoException;
+import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import dao.AccountNoteDAO;
+import exception.DataAccessException;
 import model.AccountNote;
+import org.bson.conversions.Bson;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 import static com.mongodb.client.model.Filters.*;
 import static com.mongodb.client.model.Sorts.descending;
@@ -19,7 +24,8 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     private final MongoCollection<AccountNote> accountNotes;
 
     public MongoAccountNoteDAO(MongoDatabase mongoDatabase) {
-        this.accountNotes = mongoDatabase.getCollection("account_notes", AccountNote.class);
+        // collection name must match db/mongo/01_init.js, which defines the validator and indexes
+        this.accountNotes = mongoDatabase.getCollection("accountNotes", AccountNote.class);
     }
 
     @Override
@@ -33,54 +39,68 @@ public class MongoAccountNoteDAO implements AccountNoteDAO {
     }
 
     @Override
+    public Optional<AccountNote> findById(String id) {
+        return query(() -> Optional.ofNullable(accountNotes.find(eq("_id", id)).first()));
+    }
+
+    @Override
     public List<AccountNote> filter(long accountId) {
-        return accountNotes.find(eq("bankAccountId", accountId))
-                .sort(descending("timestamp")).into(new ArrayList<>());
+        return find(eq("bankAccountId", accountId));
     }
 
     @Override
     public List<AccountNote> filter(boolean matchAllTags, String... tags) {
-        if (matchAllTags)
-            return accountNotes.find(all("tags", tags)).into(new ArrayList<>());
-        else
-            return accountNotes.find(in("tags", tags)).into(new ArrayList<>());
+        return find(tagFilter(matchAllTags, tags));
     }
 
     @Override
     public List<AccountNote> filter(long accountId, boolean matchAllTags, String... tags) {
-        if (matchAllTags) {
-            return accountNotes.find(and(
-                    eq("bankAccountId", accountId),
-                    all("tags", tags)
-            )).into(new ArrayList<>());
-        } else {
-            return accountNotes.find(and(
-                    eq("bankAccountId", accountId),
-                    in("tags", tags)
-            )).into(new ArrayList<>());
-        }
+        return find(and(eq("bankAccountId", accountId), tagFilter(matchAllTags, tags)));
     }
 
     @Override
-    public List<AccountNote> filter(Instant timestamp) {
-        return accountNotes.find(eq("timestamp", timestamp)).into(new ArrayList<>());
+    public List<AccountNote> filterByAuthor(long authorId) {
+        return find(eq("authorId", authorId));
     }
 
     @Override
-    public void update(AccountNote accountNote) {
+    public List<AccountNote> filter(long accountId, Instant start, Instant end) {
+        return find(and(
+                eq("bankAccountId", accountId),
+                gte("timestamp", start),
+                lte("timestamp", end)
+        ));
+    }
+
+    @Override
+    public List<AccountNote> findCorrections(String noteId) {
+        return find(eq("correctsNoteId", noteId));
+    }
+
+    @Override
+    public List<String> findDistinctTags() {
+        return query(() -> accountNotes.distinct("tags", String.class).into(new ArrayList<>()));
+    }
+
+
+    // helpers //
+
+    private static Bson tagFilter(boolean matchAllTags, String... tags) {
+        return matchAllTags ? all("tags", tags) : in("tags", tags);
+    }
+
+    private List<AccountNote> find(Bson filter) {
+        return query(() -> {
+            FindIterable<AccountNote> results = accountNotes.find(filter).sort(descending("timestamp"));
+            return results.into(new ArrayList<>());
+        });
+    }
+
+    private static <T> T query(Supplier<T> query) {
         try {
-            accountNotes.replaceOne(eq("_id", accountNote.id()), accountNote);
+            return query.get();
         } catch (MongoException e) {
-           System.out.println("Mongo - failed to update Account Note: " + accountNote);
-        }
-    }
-
-    @Override
-    public void delete(AccountNote accountNote) {
-        try {
-            accountNotes.deleteOne(eq("_id", accountNote.id()));
-        } catch (MongoException e) {
-            System.out.println("Mongo - failed to delete Account Note: " + accountNote);
+            throw new DataAccessException("Notes could not be loaded, please try again.", e);
         }
     }
 }
