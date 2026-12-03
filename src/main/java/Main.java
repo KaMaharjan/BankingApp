@@ -4,14 +4,15 @@ import presentation.*;
 import service.*;
 
 public class Main {
-    static void main(String[] args) {
+    static void main() {
         try (DatabaseConfig config = new DatabaseConfig()) {
 
             // setup service layer components //
-            TransactionRunner tx = new TransactionRunner(config.sqlConnection());
+            TransactionManager tx = new TransactionRunner(config.sqlConnection());
             AuthService authService = new AuthService(config.userDAO());
             NoteService noteService = new NoteService(
-                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(), authService
+                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(),
+                    config.bankAccountDAO(), authService
             );
             AccountService accountService = new AccountService(
                     config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService, noteService

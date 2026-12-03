@@ -37,6 +37,10 @@ db.createCollection("accountNotes", {
                     uniqueItems: true,
                     items: { bsonType: "string" },
                     description: "normalized tags attached to the note, at least one"
+                },
+                correctsNoteId: {
+                    bsonType: ["string", "null"],
+                    description: "optional value: _id of the earlier note this note corrects (notes are append-only)"
                 }
             }
         }
@@ -47,6 +51,12 @@ db.createCollection("accountNotes", {
 
 db.accountNotes.createIndex({ tags: 1 });
 db.accountNotes.createIndex({ bankAccountId: 1, timestamp: -1 });
+db.accountNotes.createIndex({ authorId: 1, timestamp: -1 });
+// only correction notes have correctsNoteId set, so a partial index stays small
+db.accountNotes.createIndex(
+    { correctsNoteId: 1 },
+    { partialFilterExpression: { correctsNoteId: { $type: "string" } } }
+);
 
 db.createCollection("activityLogs", {
     validator: {

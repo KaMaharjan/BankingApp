@@ -1,13 +1,15 @@
 package config.postgres;
 
+import service.TransactionManager;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.function.Supplier;
 
 /**
- * Helper class to ensure that multi-step database transactions (such as wire transfers) enforce ACID principles
+ * Postgres ACID transaction handler
  */
-public final class TransactionRunner {
+public final class TransactionRunner implements TransactionManager {
 
     private final Connection connection;
     private boolean isActive = false;
@@ -16,6 +18,7 @@ public final class TransactionRunner {
         this.connection = connection;
     }
 
+    @Override
     public <T> T inTransaction(Supplier<T> task) throws RuntimeException, Error {
         // if this is an intermediate transaction step, do the task -- outer transaction will handle errors
         if (isActive)
@@ -42,10 +45,6 @@ public final class TransactionRunner {
             isActive = false;
             restoreAutoCommit(failure);
         }
-    }
-
-    public void inTransaction(Runnable task) { // overloaded version for non-returning transactions
-        inTransaction(() -> { task.run(); return null; } );
     }
 
     // helpers

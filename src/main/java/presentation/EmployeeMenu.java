@@ -4,6 +4,7 @@ import exception.NotFoundException;
 import exception.ValidationException;
 import model.AccountNote;
 import model.BankAccount;
+import model.NoteThread;
 import model.User;
 import service.AccountService;
 import service.NoteService;
@@ -110,8 +111,9 @@ public class EmployeeMenu {
                     }
                     case 7 -> {
                         long bankId = in.readLong("Enter the BankAccount ID: ");
-                        for(AccountNote note : noteService.searchByTags())
-                        System.out.println(noteService.getNotes(u, bankId));
+                        for(NoteThread note : noteService.getNoteThreads(u, bankId)) {
+                            System.out.println(note);
+                        }
                     }
                     case 8 -> {
                         String tag = in.readString("Enter tag: ");
@@ -122,7 +124,7 @@ public class EmployeeMenu {
                         }
                     }
                     case 9 -> {
-                        noteService.getAct
+                        
                     }
                     case 10 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
