@@ -12,16 +12,15 @@ public class Main {
             // setup service layer components //
             TransactionRunner tx = new TransactionRunner(config.sqlConnection());
             AuthService authService = new AuthService(config.userDAO());
+            NoteService noteService = new NoteService(
+                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(), authService
+            );
             AccountService accountService = new AccountService(
-                    config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService
+                    config.bankAccountDAO(), config.userDAO(), config.activityLogDAO(), authService, noteService
             );
             TransactionService transactionService = new TransactionService(
                     config.bankAccountDAO(), config.transactionDAO(), config.activityLogDAO(),
-                    authService, accountService, tx
-            );
-            NoteService noteService = new NoteService(
-                    config.accountNoteDAO(), config.activityLogDAO(), config.transactionDAO(),
-                    authService, accountService
+                    authService, accountService, noteService, tx
             );
 
 

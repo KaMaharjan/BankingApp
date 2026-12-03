@@ -45,7 +45,7 @@ public class AuthService {
     }
 
     public User login(String username, String password) throws AuthException {
-        Optional<User> user = userDAO.findByUsername(username);
+        Optional<User> user = findUser(username);
         if (user.isEmpty() || !verifyPassword(password, user.get().credentials().password()))
             throw new AuthException("Invalid username or password, please try again.");
 
@@ -56,14 +56,26 @@ public class AuthService {
 
     // helper methods //
 
-    public boolean requireEmployee(User user) {
-        Optional<User> employee = userDAO.findByUsername(user.credentials().username());
-        return employee.isPresent() && employee.get().type() == User.Type.EMPLOYEE;
+    public void requireEmployee(User user) throws RecordNotFoundException, AuthException {
+        User found = findUser(user.credentials().username())
+                .orElseThrow(() -> new RecordNotFoundException("User not found"));
+        if (found.type() != User.Type.EMPLOYEE)
+            throw new AuthException("User's role is not an employee");
     }
 
-    public boolean requireCustomer(User user) {
-        Optional<User> customer = userDAO.findByUsername(user.credentials().username());
-        return customer.isPresent() && customer.get().type() == User.Type.CUSTOMER;
+    public void requireCustomer(User user) throws RecordNotFoundException, AuthException {
+        User found = findUser(user.credentials().username())
+                .orElseThrow(() -> new RecordNotFoundException("User not found"));
+        if (found.type() != User.Type.CUSTOMER)
+            throw new AuthException("User's role is not a customer");
+    }
+
+    private Optional<User> findUser(String username) {
+        try {
+            return userDAO.findByUsername(username);
+        } catch (RuntimeException e) {
+            throw new Error("User lookup failed, please try again.", e);
+        }
     }
 
 

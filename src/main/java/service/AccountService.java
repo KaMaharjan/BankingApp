@@ -17,16 +17,21 @@ public class AccountService {
     private final UserDAO userDAO;
     private final ActivityLogDAO activityLogDAO;
     private final AuthService authService;
+    private final NoteService noteService;
 
-    public AccountService(BankAccountDAO baDAO, UserDAO userDAO, ActivityLogDAO alDAO, AuthService authService) {
+    public AccountService(BankAccountDAO baDAO, UserDAO userDAO, ActivityLogDAO alDAO,
+                          AuthService authService, NoteService noteService) {
         this.bankAccountDAO = baDAO;
         this.userDAO = userDAO;
         this.activityLogDAO = alDAO;
         this.authService = authService;
+        this.noteService = noteService;
     }
 
     public BankAccount openAccount(User customer, BankAccount.Type type) {
-        throw new UnsupportedOperationException();
+        authService.requireCustomer(customer);
+
+
     }
 
     public List<BankAccount> getAccounts(User customer) {

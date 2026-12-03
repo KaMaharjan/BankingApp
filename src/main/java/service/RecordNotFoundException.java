@@ -1,7 +1,7 @@
 package service;
 
-public class MissingDataException extends RuntimeException {
-  public MissingDataException(String message) {
-    super(message);
-  }
+public class RecordNotFoundException extends RuntimeException {
+    public RecordNotFoundException(String message) {
+        super(message);
+    }
 }
