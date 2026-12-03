@@ -1,12 +1,10 @@
 import config.DatabaseConfig;
 import config.postgres.TransactionRunner;
-import service.AccountService;
-import service.AuthService;
-import service.NoteService;
-import service.TransactionService;
+import presentation.*;
+import service.*;
 
 public class Main {
-    static void main() {
+    static void main(String[] args) {
         try (DatabaseConfig config = new DatabaseConfig()) {
 
             // setup service layer components //
@@ -26,8 +24,15 @@ public class Main {
 
 
             // presentation layer loop - takes references to all services
+            ConsoleInput in = new ConsoleInput();
+            Session session = new Session();
+            CustomerMenu customerMenu = new CustomerMenu(in, session, accountService);
+            EmployeeMenu employeeMenu = new EmployeeMenu(in, session, accountService);
+            MainMenu mainMenu = new MainMenu(in, session, authService, customerMenu, employeeMenu);
 
+            mainMenu.run();
             // exit program
+            System.exit(0);
         }
     }
 }
