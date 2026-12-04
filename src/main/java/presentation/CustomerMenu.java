@@ -28,7 +28,7 @@ public class CustomerMenu {
         User user = session.getCurrentUser();
         while (loggedIn) {
             System.out.println("1. View accounts\n2. Open account\n3. Close account\n4. Deposit\n5. Withdraw\n"
-                    + "6. Transaction history\n7. Logout");
+                    + "6. Transfer\n7. Transaction history\n8. Logout");
             try {
                 switch (in.readInt("Choose: ")) {
                     case 1 -> {
@@ -49,7 +49,7 @@ public class CustomerMenu {
                         try{
                             accounts.closeAccount(user, bankId);
                         }catch (Exception e){
-                            System.out.println("Bank Account " +  bankId + " not found.");
+                            System.out.println(e.getMessage());
                         }
                     }
                     case 4 -> {
@@ -60,7 +60,7 @@ public class CustomerMenu {
                             transactions.deposit(user, user.id(), amount);
                             System.out.println("Account deposited successfully.");
                         }catch (Exception e){
-                            System.out.println("Account is either frozen or closed.");
+                            System.out.println(e.getMessage());
                         }
                     }
                     case 5 -> {
@@ -71,13 +71,25 @@ public class CustomerMenu {
                             transactions.withdraw(user, user.id(), amount);
                             System.out.println("Account withdrawn successfully.");
                         }catch (Exception e){
-                            System.out.println("Account is either frozen or closed.");
+                            System.out.println(e.getMessage());
                         }
                     }
                     case 6 -> {
+                        long fromAccountId = in.readLong("Enter Bank Account ID to take money from: ");
+                        long toAccountId = in.readLong("Enter Bank Account ID to take money to: ");
+                        BigDecimal amount = in.readBigDecimal("Enter an amount to transfer: ");
+                        try {
+                            transactions.transfer(user, fromAccountId, toAccountId, amount);
+                            System.out.println("Transfer from Account " +
+                                    fromAccountId + " to Account " + toAccountId + " completed successfully.");
+                        } catch (Exception e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 7 -> {
                         transactions.getHistory(user, user.id());
                     } // actually display it
-                    case 7 -> loggedIn = false;
+                    case 8 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
                 }
             } catch (RuntimeException e) {
