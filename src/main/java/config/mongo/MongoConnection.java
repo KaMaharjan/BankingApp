@@ -5,8 +5,11 @@ import com.mongodb.MongoClientSettings;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
+import config.EnvConfig;
 import org.bson.Document;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 
@@ -24,7 +27,7 @@ public final class MongoConnection {
             client = MongoClients.create(settings);
         }
 
-        return client.getDatabase(System.getenv(MONGO_DB_ENV));
+        return client.getDatabase(EnvConfig.get(MONGO_DB_ENV));
     }
 
     public static synchronized void close() {
@@ -40,16 +43,22 @@ public final class MongoConnection {
     }
 
     private static String buildURI() {
-        String uri = System.getenv("MONGO_URI");
-        if (uri != null && !uri.isBlank())
+        String uri = EnvConfig.get("MONGO_URI");
+        if (uri != null)
             return uri;
         // else
-        String user = System.getenv("MONGO_ROOT_USER");
-        String pass = System.getenv("MONGO_ROOT_PASSWORD");
-        String port = System.getenv().getOrDefault("MONGO_PORT", "27017");
+        String user = EnvConfig.get("MONGO_ROOT_USER");
+        String pass = EnvConfig.get("MONGO_ROOT_PASSWORD");
+        String port = EnvConfig.get("MONGO_PORT", "27017");
         if (user == null || pass == null)
-            throw new IllegalStateException("Mongo env variables are not configured correctly.");
-        return "mongodb://" + user + ":" + pass + "@127.0.0.1:" + port
+            throw new IllegalStateException(
+                    "Mongo is not configured: set MONGO_URI, or MONGO_ROOT_USER and MONGO_ROOT_PASSWORD, in .env");
+        return "mongodb://" + encode(user) + ":" + encode(pass) + "@127.0.0.1:" + port
                 + "/?authSource=admin&directConnection=true";
+    }
+
+    // credentials must be percent-encoded so characters like @ : / don't break the URI
+    private static String encode(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

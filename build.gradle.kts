@@ -15,6 +15,7 @@ val mockitoAgent = configurations.create("mockitoAgent")
 dependencies {
     implementation(platform("org.mongodb:mongodb-driver-bom:5.13.0"))
     implementation("org.mongodb:mongodb-driver-sync")
+    runtimeOnly("org.postgresql:postgresql:42.7.7")
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation(platform("org.mockito:mockito-bom:5.25.0"))
