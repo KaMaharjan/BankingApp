@@ -74,7 +74,9 @@ public class CustomerMenu {
                             System.out.println("Account is either frozen or closed.");
                         }
                     }
-                    case 6 -> {transactions.getHistory(user, user.id());} // actually display it
+                    case 6 -> {
+                        transactions.getHistory(user, user.id());
+                    } // actually display it
                     case 7 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
                 }
