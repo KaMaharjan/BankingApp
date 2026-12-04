@@ -51,8 +51,13 @@ final class ServiceUtil {
      */
     static List<String> createNoteOrWarn(NoteService noteService, User employee, long accountId, String note,
                                          List<String> tags, String failureWarning) {
+        return createNoteOrWarn(noteService, employee, accountId, note, null, tags, failureWarning);
+    }
+
+    static List<String> createNoteOrWarn(NoteService noteService, User employee, long accountId, String note,
+                                         Long transactionId, List<String> tags, String failureWarning) {
         try {
-            return noteService.createNote(employee, accountId, note, null, tags).warnings();
+            return noteService.createNote(employee, accountId, note, transactionId, tags).warnings();
         } catch (RuntimeException e) {
             return List.of(failureWarning);
         }
