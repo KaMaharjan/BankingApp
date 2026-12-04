@@ -16,13 +16,68 @@ A console-based banking app with two roles: customers who manage their own accou
 
 ## Technologies used
 
+- **Programming Languages:** Java, SQL
+- **Databases:** PostgreSQL, MongoDB
+- **Development Tools:** IntelliJ IDEA, Git, GitHub, Docker
+- **AI-Assisted Development:** ChatGPT, Claude
+
 ---
 
 ## Project architecture
 
+- **config:** Database configuration and connections.
+- **dao:** Database access and CRUD operations. Hosts Data Access Objects.
+- **exception:** Custom exceptions for error handling.
+- **model:** Application entities and data models.
+- **presentation:** Console-based menus and user interaction, allocation of console input.
+- **service:** Business logic, validation, and application operations.
 ---
 
 ## PostgreSQL database design (with schema or ER diagram)
+
+
+erDiagram
+    USERS ||--o{ BANK_ACCOUNT : owns
+    USERS ||--o{ ACTIVITY_LOG : performs
+    USERS o|--o{ ACTIVITY_LOG : "is associated with"
+    BANK_ACCOUNT ||--o{ ACCOUNT_TRANSACTION : records
+    BANK_ACCOUNT o|--o{ ACTIVITY_LOG : "is associated with"
+
+    USERS {
+        BIGINT id PK
+        VARCHAR first_name
+        VARCHAR last_name
+        VARCHAR username UK
+        VARCHAR password
+        VARCHAR type
+    }
+
+    BANK_ACCOUNT {
+        BIGINT id PK
+        BIGINT user_id FK
+        NUMERIC balance
+        VARCHAR account_type
+        VARCHAR status
+    }
+
+    ACCOUNT_TRANSACTION {
+        BIGINT id PK
+        BIGINT account_id FK
+        NUMERIC amount
+        VARCHAR type
+        NUMERIC balance_after
+        TIMESTAMPTZ created_at
+    }
+
+    ACTIVITY_LOG {
+        BIGINT id PK
+        BIGINT employee_id FK
+        VARCHAR action_type
+        BIGINT account_id FK
+        BIGINT customer_id FK
+        TIMESTAMPTZ created_at
+        TEXT details
+    }
 
 ---
 
@@ -43,6 +98,10 @@ A console-based banking app with two roles: customers who manage their own accou
 ---
 
 ## Why each type of data is stored in the database it is
+The application itself uses PostgreSQL and MongoDB to store different types of data depending on their structure and requirements.
+
+- **PostgreSQL** stores structured, relational data that requires validation, consistency, and relationships between different records. This includes users, bank accounts, transactions, and activity logs, where they all store various degrees of important information that is shared between each other. This is aided with PostgreSQL having support for foreign keys, constraints, relational tables, and more.
+- **MongoDB** stores data that is more flexible, such as account notes and activity logs and searches based around those. This database supports more flexible data organization, which is perfect for the notes and tag based searches used in these classes.
 
 ---
 
@@ -63,10 +122,17 @@ A console-based banking app with two roles: customers who manage their own accou
 ---
 
 ## How employee accounts are created or seeded
+- Employee accounts are created and seeded just like any other user class, that being created as a user in the schema and being seeded to insert into the user class. The differentiation here between employees and customers are the special tag (type) that determines whether the user is an employee or a customer.
 
 ---
 
 ## Setup and run instructions (including starting both databases)
+- 1. Configure the variables in .env and in the Run Configuration. 
+- 2. Start the databases via 'docker compose up -d'
+- 3. Verify that the containers are running with 'docker compose ps' and view the container logs with 'docker compose logs'
+- 4. Allow Gradle to synchronize the project dependencies and 
+- 5. Once both databases are running, run the application titled Main.java
+- 6. Once you are finished, close the databases using 'docker compose down -v,' which also deletes volumes and the persistent data.
 
 
 
@@ -85,15 +151,15 @@ MongoDB Connection String: (also use this for MongoDB Compass GUI)
 ---
 
 ## DAO implementation
+- TThe banking application uses the Data Access Object (DAO) design pattern to separate database operations from business logic. This is reflected in the separation of PostgreSQL DAOs and MongoDB DAOs. Each DAO is responsible for interacting with its respective database and performing data insertion, updates, retrievals, and deletions.
+- **PostgreSQL DAOs** handle structured banking and user data using JDBC (Java Database Connectivity) and prepared statements.
+- **MongoDB DAOs** handle document-based account notes and related operations using the MongoDB Java Driver.
+- Separating database operations from business logic improves application maintainability, makes database operations easier to manage and test, and reduces coupling between application layers.
 
 ---
 
 ## Known limitations
 
 - The console menus are incomplete:
-  - Customer deposit and withdraw pass the user's ID instead of the chosen account.
-  - Customers have no transfer or close option, and transaction history isn't printed.
-  - The employee "wire transfer" option calls the customer-only `transfer()` instead of `wireTransfer()`, and the activity-log option is empty.
   - `Result` warnings, suggested tags, and the author, date and open-flag searches aren't shown.
   - Profile updates (US-03) aren't implemented.
-- A single shared JDBC connection is used instead of a pool. Some Postgres DAO methods throw plain `RuntimeException` or `NotFoundException` instead of `DataAccessException`. Failed Mongo writes are reported to the employee but not retried.
