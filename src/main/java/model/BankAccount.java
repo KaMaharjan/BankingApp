@@ -40,6 +40,7 @@ public class BankAccount {
 
     public BigDecimal getBalance() { return balance; }
 
+    public void setBalance(BigDecimal balance) { this.balance = balance; }
     @Override
     public String toString() {
         return "Account ID: " + id + " | Type: " + type + " | Status: " + status + " | Balance: " + balance;
