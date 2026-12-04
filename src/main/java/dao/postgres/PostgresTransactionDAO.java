@@ -21,7 +21,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
 
     @Override
     public Transaction create(Transaction transaction) { // using account_transaction as the table name for now, can replace if needed
-        String sql = "INSERT INTO account_transaction (account_id, amount, type, balance_after, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id";
+        String sql = "INSERT INTO account_transaction (account_id, amount, type, balance_after, created_at) VALUES (?, ?, ?, ?, ?) RETURNING *";
         try(
             PreparedStatement statement = connection.prepareStatement(sql)
         ){
@@ -34,10 +34,10 @@ public class PostgresTransactionDAO implements TransactionDAO {
                 if (rs.next()) {
                     return mapRows(rs);
                 }
-                throw new DataAccessException("Transaction insertion returned no results.");
+                throw new NotFoundException("Transaction insertion returned no results.");
             }
         }catch(SQLException e){
-            throw new DataAccessException("Unable to create transaction." + e);
+            throw new DataAccessException("Unable to create transaction.", e);
         }
     }
 

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.Answer;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -31,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -97,8 +97,18 @@ class TransactionServiceTest {
         return account;
     }
 
+    private long nextId = 500;
+
+    // mimics the DAO returning the saved row with its generated id
+    private Answer<Transaction> saveWithId() {
+        return inv -> {
+            Transaction t = inv.getArgument(0);
+            return new Transaction(nextId++, t.accountId(), t.amount(), t.date(), t.type(), t.balance());
+        };
+    }
+
     private void recordsSucceed() {
-        when(transactionDAO.create(any())).thenReturn(true);
+        when(transactionDAO.create(any())).thenAnswer(saveWithId());
     }
 
     private List<Transaction> recorded(int times) {
@@ -122,12 +132,12 @@ class TransactionServiceTest {
 
             assertEquals(new BigDecimal("75.50"), acct.getBalance());
             verify(accountDAO).update(acct);
-            Transaction saved = recorded(1).get(0);
-            assertSame(saved, result);
-            assertEquals(Transaction.Type.DEPOSIT, saved.type());
-            assertEquals(new BigDecimal("25.50"), saved.amount());
-            assertEquals(new BigDecimal("75.50"), saved.balance());
-            assertEquals(FROM_ID, saved.accountId());
+            assertEquals(0, recorded(1).get(0).id());
+            assertEquals(500, result.id());
+            assertEquals(Transaction.Type.DEPOSIT, result.type());
+            assertEquals(new BigDecimal("25.50"), result.amount());
+            assertEquals(new BigDecimal("75.50"), result.balance());
+            assertEquals(FROM_ID, result.accountId());
             assertEquals(1, tx.opened);
         }
 
@@ -174,7 +184,7 @@ class TransactionServiceTest {
         @Test
         void failedTransactionRecordThrowsDataAccessException() {
             active(alice, account(FROM_ID, alice, "0.00"));
-            when(transactionDAO.create(any())).thenReturn(false);
+            when(transactionDAO.create(any())).thenReturn(null);
 
             assertThrows(DataAccessException.class, () -> service.deposit(alice, FROM_ID, BigDecimal.ONE));
         }
@@ -239,7 +249,9 @@ class TransactionServiceTest {
             assertEquals(FROM_ID, legs.get(0).accountId());
             assertEquals(Transaction.Type.DEPOSIT, legs.get(1).type());
             assertEquals(TO_ID, legs.get(1).accountId());
-            assertEquals(legs, recorded(2));
+            assertEquals(500, legs.get(0).id());
+            assertEquals(501, legs.get(1).id());
+            assertEquals(2, recorded(2).size());
             assertEquals(1, tx.opened);
         }
 
@@ -265,7 +277,7 @@ class TransactionServiceTest {
         void failedDepositLegFailsTheWholeTransaction() {
             active(alice, account(FROM_ID, alice, "100.00"));
             target(alice, account(TO_ID, bob, "0.00"));
-            when(transactionDAO.create(any())).thenReturn(true, false);
+            when(transactionDAO.create(any())).thenAnswer(saveWithId()).thenReturn(null);
 
             // the exception escapes the single inTransaction call, so the real runner rolls back the withdrawal too
             assertThrows(DataAccessException.class,
@@ -323,8 +335,9 @@ class TransactionServiceTest {
             assertEquals(employee.id(), log.getValue().employeeId());
             assertEquals(FROM_ID, log.getValue().bankAccountId());
             assertEquals(alice.id(), log.getValue().customerId());
+            assertTrue(log.getValue().details().contains("transactions 500, 501"));
 
-            verify(noteService).createNote(eq(employee), eq(FROM_ID), eq(NOTE), isNull(),
+            verify(noteService).createNote(eq(employee), eq(FROM_ID), eq(NOTE), eq(500L),
                     eq(List.of("wire-transfer", "customer-request")));
         }
 

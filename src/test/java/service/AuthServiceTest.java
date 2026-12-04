@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.Answer;
 
 import java.util.Optional;
 
@@ -37,10 +38,18 @@ class AuthServiceTest {
         return new User(id, new User.Name(username, "Test"), new User.Credentials(username, passwordHash), type);
     }
 
+    // mimics the DAO returning the saved row with its generated id
+    private static Answer<User> saveWithId(long id) {
+        return inv -> {
+            User u = inv.getArgument(0);
+            return new User(id, u.name(), u.credentials(), u.type());
+        };
+    }
+
     /** Registers through the service and returns the user exactly as it was handed to the DAO. */
     private User registerAndCapture(String username, String password) {
         when(userDAO.findByUsername(username)).thenReturn(Optional.empty());
-        when(userDAO.create(any())).thenReturn(true);
+        doAnswer(saveWithId(1)).when(userDAO).create(any());
 
         service.registerCustomer("Alice", "Smith", username, password);
 
@@ -56,15 +65,18 @@ class AuthServiceTest {
         @Test
         void createsCustomerWithGivenDetails() {
             when(userDAO.findByUsername("alice")).thenReturn(Optional.empty());
-            when(userDAO.create(any())).thenReturn(true);
+            when(userDAO.create(any())).thenAnswer(saveWithId(7));
 
             User created = service.registerCustomer("Alice", "Smith", "alice", PASSWORD);
 
+            assertEquals(7, created.id(), "should return the saved user with its generated id");
             assertEquals(User.Type.CUSTOMER, created.type());
             assertEquals("Alice", created.name().firstName());
             assertEquals("Smith", created.name().lastName());
             assertEquals("alice", created.credentials().username());
-            verify(userDAO).create(created);
+            ArgumentCaptor<User> sent = ArgumentCaptor.forClass(User.class);
+            verify(userDAO).create(sent.capture());
+            assertEquals(0, sent.getValue().id());
         }
 
         @Test
@@ -99,7 +111,7 @@ class AuthServiceTest {
         @Test
         void rejectsWhenDaoCreateFails() {
             when(userDAO.findByUsername("alice")).thenReturn(Optional.empty());
-            when(userDAO.create(any())).thenReturn(false);
+            when(userDAO.create(any())).thenReturn(null);
 
             assertThrows(AuthException.class, () -> service.registerCustomer("Alice", "Smith", "alice", PASSWORD));
         }

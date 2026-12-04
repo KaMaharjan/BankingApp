@@ -54,7 +54,7 @@ public class TransactionService {
         BigDecimal value = requireAmount(amount);
 
         BankAccount account = accountService.getActiveAccount(verified, accountId);
-        return tx.inTransaction(() -> post(account, Transaction.Type.DEPOSIT, value, null));
+        return tx.inTransaction(() -> post(account, Transaction.Type.DEPOSIT, value));
     }
 
     public Transaction withdraw(User customer, long accountId, BigDecimal amount) {
@@ -62,7 +62,7 @@ public class TransactionService {
         BigDecimal value = requireAmount(amount);
 
         BankAccount account = accountService.getActiveAccount(verified, accountId);
-        return tx.inTransaction(() -> post(account, Transaction.Type.WITHDRAW, value, null));
+        return tx.inTransaction(() -> post(account, Transaction.Type.WITHDRAW, value));
     }
 
     public List<Transaction> transfer(User customer, long fromAccountId, long toAccountId, BigDecimal amount) {
@@ -72,7 +72,7 @@ public class TransactionService {
 
         BankAccount from = accountService.getActiveAccount(verified, fromAccountId);
         BankAccount to = accountService.getTransferTarget(verified, toAccountId);
-        return moveFunds(from, to, value, null);
+        return moveFunds(from, to, value);
     }
 
     /** A note is required for wire transfers; once money moves, log and note failures should be warnings. */
@@ -86,13 +86,16 @@ public class TransactionService {
 
         BankAccount from = accountService.getActiveAccount(verified, fromAccountId);
         BankAccount to = accountService.getTransferTarget(verified, toAccountId);
-        List<Transaction> transactions = moveFunds(from, to, value, verified.id());
+        List<Transaction> transactions = moveFunds(from, to, value);
+        long withdrawalId = transactions.get(0).id();
+        long depositId = transactions.get(1).id();
 
+        // the transaction rows don't store the employee, so this log entry is the attribution record
         List<String> warnings = new ArrayList<>(activity.record(verified, ActivityLog.ActionType.WIRE_TRANSFER,
                 from.getId(), from.getUser().id(),
-                "Wired " + value + " from account " + fromAccountId + " to account " + toAccountId));
-        // TODO: pass the withdrawal leg's transaction id once TransactionDAO.create returns it
-        warnings.addAll(createNoteOrWarn(noteService, verified, from.getId(), text, noteTags,
+                "Wired " + value + " from account " + fromAccountId + " to account " + toAccountId
+                        + " (transactions " + withdrawalId + ", " + depositId + ")"));
+        warnings.addAll(createNoteOrWarn(noteService, verified, from.getId(), text, withdrawalId, noteTags,
                 "The wire transfer completed, but the note could not be saved; please re-enter it."));
         return new Result<>(transactions, List.copyOf(warnings));
     }
@@ -148,7 +151,7 @@ public class TransactionService {
         return NoteService.normalizeTags(withTag(WIRE_TAG, tags));
     }
 
-    private Transaction post(BankAccount account, Transaction.Type type, BigDecimal amount, Long employeeId) {
+    private Transaction post(BankAccount account, Transaction.Type type, BigDecimal amount) {
         if (type == Transaction.Type.WITHDRAW)
             requireSufficientFunds(account, amount);
 
@@ -158,16 +161,17 @@ public class TransactionService {
         account.setBalance(newBalance);
         bankAccountDAO.update(account);
 
-        // TODO: persist employeeId and return the saved transaction with its generated id once Transaction/TransactionDAO support them
-        Transaction transaction = new Transaction(account.getId(), amount, Instant.now(), type, newBalance);
-        if (!transactionDAO.create(transaction))
+        Transaction saved = transactionDAO.create(
+                new Transaction(account.getId(), amount, Instant.now(), type, newBalance));
+        if (saved == null)
             throw new DataAccessException("The transaction could not be recorded, please try again.");
-        return transaction;
+        return saved;
     }
 
-    private List<Transaction> moveFunds(BankAccount from, BankAccount to, BigDecimal amount, Long employeeId) {
+    private List<Transaction> moveFunds(BankAccount from, BankAccount to, BigDecimal amount) {
         return tx.inTransaction(() -> List.of(
-                post(from, Transaction.Type.WITHDRAW, amount, employeeId),
-                post(to, Transaction.Type.DEPOSIT, amount, employeeId)
+                post(from, Transaction.Type.WITHDRAW, amount),
+                post(to, Transaction.Type.DEPOSIT, amount)
         ));
-    }}
+    }
+}

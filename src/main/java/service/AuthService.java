@@ -35,10 +35,11 @@ public class AuthService {
                 new User.Credentials(username, hashPassword(password)),
                 User.Type.CUSTOMER
         );
-        if (!userDAO.create(newUser))
+        User saved = userDAO.create(newUser);
+        if (saved == null)
             throw new AuthException("User already exists");
 
-        return newUser;
+        return saved;
     }
 
     public User login(String username, String password) {
