@@ -27,8 +27,8 @@ public class CustomerMenu {
         boolean loggedIn = true;
         User user = session.getCurrentUser();
         while (loggedIn) {
-            System.out.println("1. View accounts\n2. Open account\n3. Deposit\n4. Withdraw\n"
-                    + "5. Transaction history\n6. Logout");
+            System.out.println("1. View accounts\n2. Open account\n3. Close account\n4. Deposit\n5. Withdraw\n"
+                    + "6. Transaction history\n7. Logout");
             try {
                 switch (in.readInt("Choose: ")) {
                     case 1 -> {
@@ -39,12 +39,20 @@ public class CustomerMenu {
                     case 2 -> {
                         String type = in.readString("Checking or savings?: ");
                         try{
-                            accounts.openAccount(user, BankAccount.Type.valueOf(type));
+                            accounts.openAccount(user, BankAccount.Type.valueOf(type.toUpperCase()));
                         }catch (Exception e){
-                            System.out.println("Enter checking or savings only.");
+                            System.out.println(e.getMessage());
                         }
                     }
                     case 3 -> {
+                        long bankId = in.readLong("Enter Bank Account ID to close: ");
+                        try{
+                            accounts.closeAccount(user, bankId);
+                        }catch (Exception e){
+                            System.out.println("Bank Account " +  bankId + " not found.");
+                        }
+                    }
+                    case 4 -> {
                         try{
                             long accountID = pickAccountId(user);
                             accounts.getActiveAccount(user, accountID); // change id to have them choose bank account
@@ -55,7 +63,7 @@ public class CustomerMenu {
                             System.out.println("Account is either frozen or closed.");
                         }
                     }
-                    case 4 -> {
+                    case 5 -> {
                         try{
                             long accountID = pickAccountId(user);
                             accounts.getActiveAccount(user, accountID); // change id to have them choose bank account
@@ -66,8 +74,8 @@ public class CustomerMenu {
                             System.out.println("Account is either frozen or closed.");
                         }
                     }
-                    case 5 -> {transactions.getHistory(user, user.id());} // actually display it
-                    case 6 -> loggedIn = false;
+                    case 6 -> {transactions.getHistory(user, user.id());} // actually display it
+                    case 7 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
                 }
             } catch (RuntimeException e) {
