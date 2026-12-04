@@ -70,13 +70,21 @@ public class AuthService {
     public User requireUser(User user) {
         if (user == null)
             throw new AuthException("You must be logged in");
-        return findUser(user.credentials().username())
+        return findUser(user.id())
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     private Optional<User> findUser(String username) {
         try {
             return userDAO.findByUsername(username);
+        } catch (RuntimeException e) {
+            throw new Error("User lookup failed, please try again.", e);
+        }
+    }
+
+    private Optional<User> findUser(long id) {
+        try {
+            return userDAO.findById(id);
         } catch (RuntimeException e) {
             throw new Error("User lookup failed, please try again.", e);
         }

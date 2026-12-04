@@ -17,10 +17,6 @@ final class ServiceUtil {
 
     private ServiceUtil() {}
 
-    /**
-     * @return the trimmed text
-     * @throws ValidationException with the given message if the text is null or blank
-     */
     static String requireText(String text, String message) {
         if (text == null || text.isBlank())
             throw new ValidationException(message);
@@ -52,8 +48,6 @@ final class ServiceUtil {
     /**
      * Saves a note that follows a completed PostgreSQL operation. That operation is the system of record,
      * so a failed note save is returned as a warning rather than thrown.
-     *
-     * @return the note's own warnings on success, or {@code failureWarning} if it could not be saved
      */
     static List<String> createNoteOrWarn(NoteService noteService, User employee, long accountId, String note,
                                          List<String> tags, String failureWarning) {

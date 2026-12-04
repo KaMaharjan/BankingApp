@@ -54,9 +54,9 @@ class AccountServiceTest {
         employee = user(3, "emp", User.Type.EMPLOYEE);
 
         // real AuthService so role checks run as they do in the app; lenient since not every test logs in
-        lenient().when(userDAO.findByUsername("alice")).thenReturn(Optional.of(alice));
-        lenient().when(userDAO.findByUsername("bob")).thenReturn(Optional.of(bob));
-        lenient().when(userDAO.findByUsername("emp")).thenReturn(Optional.of(employee));
+        lenient().when(userDAO.findById(alice.id())).thenReturn(Optional.of(alice));
+        lenient().when(userDAO.findById(bob.id())).thenReturn(Optional.of(bob));
+        lenient().when(userDAO.findById(employee.id())).thenReturn(Optional.of(employee));
 
         service = new AccountService(accountDAO, userDAO, logDAO, new AuthService(userDAO), noteService);
     }
@@ -124,15 +124,15 @@ class AccountServiceTest {
         }
 
         @Test
-        void ownerIsStoredUserNotCallerSuppliedId() {
+        void ownerIsStoredUserNotCallerSuppliedDetails() {
             created(BankAccount.Type.CHECKING);
-            User forged = new User(bob.id(), alice.name(), alice.credentials(), User.Type.CUSTOMER);
+            User forged = new User(alice.id(), bob.name(), bob.credentials(), User.Type.CUSTOMER);
 
             service.openAccount(forged, BankAccount.Type.CHECKING);
 
             ArgumentCaptor<BankAccount> captor = ArgumentCaptor.forClass(BankAccount.class);
             verify(accountDAO).create(captor.capture());
-            assertEquals(alice.id(), captor.getValue().getUser().id());
+            assertEquals(alice, captor.getValue().getUser());
         }
 
         @Test
@@ -181,7 +181,7 @@ class AccountServiceTest {
             List<BankAccount> accounts = List.of(
                     new BankAccount(alice, 1, "checking", BigDecimal.ONE, BankAccount.Status.ACTIVE));
             when(accountDAO.findByUserId(alice.id())).thenReturn(accounts);
-            User forged = new User(bob.id(), alice.name(), alice.credentials(), User.Type.CUSTOMER);
+            User forged = new User(alice.id(), bob.name(), bob.credentials(), User.Type.CUSTOMER);
 
             assertEquals(accounts, service.getAccounts(forged));
             verify(accountDAO, never()).findByUserId(bob.id());
@@ -214,9 +214,9 @@ class AccountServiceTest {
         }
 
         @Test
-        void forgedIdDoesNotGrantAccess() {
+        void forgedUsernameDoesNotGrantAccess() {
             stored(alice, BankAccount.Status.ACTIVE, "25");
-            User forged = new User(alice.id(), bob.name(), bob.credentials(), User.Type.CUSTOMER);
+            User forged = new User(bob.id(), alice.name(), alice.credentials(), User.Type.CUSTOMER);
 
             assertThrows(AuthException.class, () -> service.getAccount(forged, ACCOUNT_ID));
         }
@@ -363,6 +363,13 @@ class AccountServiceTest {
 
     @Nested
     class FindCustomer {
+        @BeforeEach
+        void stubUsernames() {
+            // findCustomer searches by username; role checks still look users up by id
+            lenient().when(userDAO.findByUsername("alice")).thenReturn(Optional.of(alice));
+            lenient().when(userDAO.findByUsername("emp")).thenReturn(Optional.of(employee));
+        }
+
         @Test
         void employeeFindsCustomerByUsername() {
             assertEquals(alice, service.findCustomer(employee, "alice"));
