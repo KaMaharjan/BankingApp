@@ -45,4 +45,8 @@ public class BankAccount {
     public String toString() {
         return "Account ID: " + id + " | Type: " + type + " | Status: " + status + " | Balance: " + balance;
     }
+
+    public void view(){
+        System.out.println("Account ID: " + id + " | " + status + " | " + getUser().name().firstName() + " " + getUser().name().lastName());
+    }
 }
