@@ -44,6 +44,7 @@ public class CustomerMenu {
                         String type = in.readString("Checking or savings?: ");
                         try{
                             accounts.openAccount(user, BankAccount.Type.valueOf(type.toUpperCase()));
+                            System.out.println(type.toUpperCase() + " account opened successfully.");
                         }catch (Exception e){
                             System.out.println(e.getMessage());
                         }
@@ -52,8 +53,8 @@ public class CustomerMenu {
                         long bankId = in.readLong("Enter Bank Account ID to close: ");
                         try{
                             accounts.closeAccount(user, bankId);
-                        }catch (Exception e){
-                            System.out.println("Bank Account " +  bankId + " not found.");
+                        } catch (Exception e){
+                            System.out.println(e.getMessage());
                         }
                     }
                     case 4 -> {

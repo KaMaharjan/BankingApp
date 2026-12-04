@@ -32,14 +32,15 @@ public class EmployeeMenu {
         User u = session.getCurrentUser();
         while (loggedIn) {
             System.out.println("1. Look up customers\n2. Look up accounts\n3. Wire transfer funds\n4. Freeze an account"
-            +"\n5. Unfreeze an account\n6. Create account note\n 7. View account notes\n8. Search notes by tag"
+            +"\n5. Unfreeze an account\n6. Create account note\n7. View account notes\n8. Search notes by tag"
             +"\n9. View activity logs\n10. Logout");
             try {
                 switch (in.readInt("Choose: ")) {
                     case 1 -> {
                         String username = in.readString("Enter the username to lookup: ");
                         try {
-                            accountService.findCustomer(u, username);
+                            User customer = accountService.findCustomer(u, username);
+                            System.out.println(customer);
                         }catch(ValidationException | NotFoundException e){
                             System.out.println(e.getMessage());
                         }
@@ -47,7 +48,8 @@ public class EmployeeMenu {
                     case 2 -> {
                         long id = in.readLong("Enter the id to lookup: ");
                         try{
-                            accountService.getAccount(u, id);
+                            BankAccount ba = accountService.getAccount(u, id).value();
+                            System.out.println(ba.toString());
                         }catch(NotFoundException e){
                             System.out.println(e.getMessage());
                         }
