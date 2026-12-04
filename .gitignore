@@ -3,6 +3,10 @@ Covers JetBrains IDEs: IntelliJ, GoLand, RubyMine, PhpStorm, AppCode, PyCharm, C
 
 .gradle/
 
+.idea/
+build/
+.env
+
 # User-specific stuff
 .idea/**/workspace.xml
 .idea/**/tasks.xml
