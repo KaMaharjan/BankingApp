@@ -7,8 +7,8 @@ services:
       POSTGRES_PASSWORD: ${PG_PASSWORD}
     ports: ["5433:5432"]
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./db/postgres:/docker-entrypoint-initdb.d   # runs .sql files on first start
+      - pgdata:/var/lib/postgresql
+      - ./db/postgres:/docker-entrypoint-initdb.d:ro   # runs .sql files on first start
 
   mongo:
     hostname: mongodb

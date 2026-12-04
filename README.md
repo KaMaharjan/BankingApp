@@ -1,22 +1,16 @@
 # Bank App
 
-A console-based banking application. Features standard functionality for customers, such as account transactions, and bank-wide management actions for employees.
-
----
-
-## The application purpose
-
-- Console-based banking app that serves two roles: customers managing their own accounts, and employees performing bank-wide management.
-- Uses a polyglot persistence design: PostgreSQL for core banking records and MongoDB for flexible, document-style data (account notes and activity logs).
-- Built in a layered architecture (models → DAOs → services → console presentation) so storage details stay out of the business logic.
+A console-based banking app with two roles: customers who manage their own accounts and money, and employees who help customers, perform account operations and keep internal notes.
+- PostgreSQL is the system of record for users, accounts, balances and transactions, and MongoDB holds employee-authored account notes (with tags) and activity logs.
+- Built as layers (presentation → service → DAO → model, wired by a configuration layer). Services depend only on DAO interfaces, so business rules can be unit-tested without live databases.
 
 ---
 
 ## Features (customer and employee)
 
-- **Customers:** register and log in, open checking/savings accounts, deposit, withdraw, transfer between their accounts, view transaction history (filterable by date range or type), and close accounts.
-- **Employees:** look up customers and accounts, freeze/unfreeze accounts, perform wire transfers, and create, search (by tags), update, and delete account notes.
-- **Auditing:** employee actions (wire transfers, freezes/unfreezes, note creation, account views) are recorded as activity logs that can be queried by account, employee, action type, or time range.
+- **Customers:** register and log in (salted, hashed passwords), open checking or savings accounts, view accounts and balances, deposit, withdraw (no overdrafts), transfer to their own or another customer's active account as a single atomic operation, view history filtered by type or date range, and close zero-balance accounts. Frozen accounts show a "contact the bank" message.
+- **Employees:** look up customers and accounts, wire money with a required note, freeze or unfreeze accounts with a required note, and write tagged notes, optionally linked to a transaction. Notes are append-only (fixes are saved as linked corrections) and can be searched by tag (match any or all, on one account or across all), author or date range. Employees can also list accounts with unresolved `suspicious-activity` flags.
+- **Auditing:** wire transfers, freezes and unfreezes, note creation and account views are logged automatically. Logs can be filtered by account, employee, action type or date range, and customers can never see notes or logs.
 
 ---
 
@@ -34,17 +28,17 @@ A console-based banking application. Features standard functionality for custome
 
 ## MongoDB database design (collections, sample documents, indexes)
 
-- **`accountNotes`** collection: `_id` (client-generated UUID string), `bankAccountId`, `authorId`, `note`, `timestamp`, optional `transactionId`, and `tags` (non-empty, unique string array); indexed on `{ tags: 1 }` and `{ bankAccountId: 1, timestamp: -1 }`.
-- **`activityLogs`** collection: `_id` (UUID string), `employeeId`, `actionType` (enum: `WIRE_TRANSFER`, `ACCOUNT_FREEZE`, `ACCOUNT_UNFREEZE`, `NOTE_CREATE`, `ACCOUNT_VIEW`), optional `bankAccountId` / `customerId`, `timestamp`, and `details`; indexed on account, customer, and employee (each with `timestamp: -1`) plus `timestamp` alone.
-- Both collections are created by `db/mongo/01_init.js` with strict `$jsonSchema` validators (`validationAction: "error"`), so malformed documents are rejected at the database. *(Sample documents TODO.)*
+- **`accountNotes`:** `_id` (client-generated UUID string), `bankAccountId`, `authorId`, `note`, `timestamp`, optional `transactionId`, `tags` (non-empty array of unique strings), and optional `correctsNoteId` (the `_id` of the note this one corrects). Indexes: multikey `{ tags: 1 }`, `{ bankAccountId: 1, timestamp: -1 }`, `{ authorId: 1, timestamp: -1 }`, and a partial index on `correctsNoteId` that only covers correction notes.
+- **`activityLogs`:** `_id` (UUID string), `employeeId`, `actionType` (`WIRE_TRANSFER`, `ACCOUNT_FREEZE`, `ACCOUNT_UNFREEZE`, `NOTE_CREATE`, `ACCOUNT_VIEW`), optional `bankAccountId` and `customerId`, `timestamp`, and `details`. Indexes: `{ bankAccountId: 1, timestamp: -1 }`, `{ customerId: 1, timestamp: -1 }`, `{ employeeId: 1, timestamp: -1 }` and `{ timestamp: 1 }`. Logs are an audit trail, so the DAO has no update or delete.
+- `db/mongo/01_init.js` creates both collections on the container's first start, with strict `$jsonSchema` validators (`validationAction: "error"`) and the indexes above. *(Sample documents TODO.)*
 
 ---
 
 ## Note tag format rules and the suggested tags your application offers
 
-- Every note must carry at least one tag, and tags on a single note must be unique (enforced by the `accountNotes` schema validator).
-- Tags are stored as normalized strings so tag searches (match-any via `$in`, match-all via `$all`) behave consistently; the exact normalization rules (e.g. casing, allowed characters) are still to be finalized in `NoteService`.
-- The list of suggested tags offered to employees is not yet defined. *(TODO)*
+- `NoteService` normalizes tags before saving and before searching: it trims them, lowercases them, collapses runs of spaces, underscores or hyphens into a single hyphen, and strips leading and trailing hyphens (`" Customer_Request "` becomes `customer-request`). Duplicates are removed (first occurrence kept), blank tags are rejected, and every note needs at least one tag.
+- Starter tags offered to employees: `general`, `suspicious-activity`, `customer-request`, `wire-transfer`, `identity-verified`, `fraud-review`, `account-frozen`, `account-unfrozen`, `large-deposit`, `large-withdrawal`, `customer-contact`, `address-change`, `complaint`, `follow-up-required`, `resolved`. Tags already in use (read from Mongo with `distinct`) are listed after them. If Mongo is unavailable, only the starter list is shown.
+- Some tags are added automatically: `wire-transfer` on wire-transfer notes, and `account-frozen` / `account-unfrozen` on freeze and unfreeze notes. An account counts as having an open flag when its newest `suspicious-activity` note has no `resolved` note at or after it.
 
 ---
 
@@ -54,17 +48,17 @@ A console-based banking application. Features standard functionality for custome
 
 ## How cross-database references and consistency are handled
 
-- MongoDB documents reference PostgreSQL rows by numeric ID (`bankAccountId`, `authorId`/`employeeId`, `customerId`, `transactionId`); there are no cross-database foreign keys, so referential checks happen in the service layer.
-- Mongo document IDs are generated client-side as UUIDs, keeping models free of database-specific (BSON) types; Postgres writes run inside a `TransactionRunner` so multi-step money movements commit or roll back together.
-- If a Postgres operation succeeds but the follow-up Mongo activity-log write fails, the service returns a `Result` record carrying the committed value plus warning messages, rather than failing the whole operation.
+- Mongo documents refer to PostgreSQL rows by numeric ID (`bankAccountId`, `authorId`/`employeeId`, `customerId`, `transactionId`). Mongo can't enforce foreign keys into Postgres, so the service layer checks that the account exists, and that a linked transaction belongs to that account, before a note is saved.
+- PostgreSQL is the system of record. Money movement runs through `TransactionManager` (implemented by `TransactionRunner`), so each withdrawal and deposit pair commits or rolls back together, and Mongo writes only happen after the commit. A failed log or note write never undoes the banking operation. Instead it comes back as a warning in a `Result` (e.g. "The wire transfer completed, but the note could not be saved; please re-enter it.").
+- To keep a wire from going through without its note, the note text and tags are validated before any money moves. Transaction rows don't record the employee, so the `WIRE_TRANSFER` activity log entry is the record of who made it. A plain note that fails to save, with no banking operation attached, throws `DataAccessException` so the employee can retry.
 
 ---
 
 ## Configuration process
 
-- Copy `.env.example` to `.env` and set `PG_DB`, `PG_USER`, `PG_PASSWORD`, `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD`, and `MONGO_DB`; `docker-compose.yml` reads these to start both databases.
-- The application reads the same values from environment variables at runtime, plus `PG_PORT` (required) and optionally `MONGO_PORT` (default `27017`) or a full `MONGO_URI` override.
-- `DatabaseConfig` wires up both connections and all DAOs at startup and closes them on exit; missing variables raise an `IllegalStateException` with a configuration message.
+- Copy `.env.example` to `.env` (gitignored) and set `PG_DB`, `PG_USER`, `PG_PASSWORD`, `MONGO_ROOT_USER`, `MONGO_ROOT_PASSWORD` and `MONGO_DB`. `docker-compose.yml` reads these values to start both databases.
+- At runtime, `EnvConfig` reads real environment variables first and falls back to `.env` in the working directory. Optional settings: `PG_PORT` (default `5432`), `MONGO_PORT` (default `27017`), and `MONGO_URI` to override the generated Mongo connection string. Mongo credentials are URL-encoded automatically.
+- `DatabaseConfig` opens both connections and builds the DAO implementations, `Main` wires them into the services, and everything closes when the app exits. Missing required values raise an `IllegalStateException` that names the variables to set.
 
 ---
 
@@ -78,9 +72,9 @@ A console-based banking application. Features standard functionality for custome
 
 ## Test instructions
 
-- Tests use JUnit 5 (Jupiter) via Gradle and run with `./gradlew test` (`gradlew.bat test` on Windows).
-- No test sources exist yet under `src/test/java`. *(TODO)*
-- Tests that touch the DAOs will need both databases running and the environment variables from **Configuration process** set.
+- Run `./gradlew test` (`gradlew.bat test` on Windows). The suite uses JUnit 5 and Mockito, and Gradle loads Mockito's Java agent automatically.
+- No live database is needed. Every DAO is mocked, and `TransactionServiceTest` uses a fake `TransactionManager`. Test classes live in `src/test/java/service/` (`AuthServiceTest`, `AccountServiceTest`, `TransactionServiceTest`, `NoteServiceTest`), with a nested class for each service method.
+- Covered: role and ownership checks, input validation, frozen and closed accounts, insufficient funds, atomic transfers, tag normalization and search, note corrections, open suspicious flags, and Mongo note or log write failures after a successful Postgres operation.
 
 ---
 
@@ -90,6 +84,10 @@ A console-based banking application. Features standard functionality for custome
 
 ## Known limitations
 
-- Most service-layer methods (`AccountService`, `TransactionService`, `NoteService`) are still stubs, and the console presentation layer is not yet implemented.
-- DAOs do not yet wrap connection/infrastructure failures in `DataAccessException`, and cross-database consistency is best-effort (no distributed transaction between PostgreSQL and MongoDB).
-- A single shared JDBC connection is used instead of a connection pool.
+- The console menus are incomplete:
+  - Customer deposit and withdraw pass the user's ID instead of the chosen account.
+  - Customers have no transfer or close option, and transaction history isn't printed.
+  - The employee "wire transfer" option calls the customer-only `transfer()` instead of `wireTransfer()`, and the activity-log option is empty.
+  - `Result` warnings, suggested tags, and the author, date and open-flag searches aren't shown.
+  - Profile updates (US-03) aren't implemented.
+- A single shared JDBC connection is used instead of a pool. Some Postgres DAO methods throw plain `RuntimeException` or `NotFoundException` instead of `DataAccessException`. Failed Mongo writes are reported to the employee but not retried.

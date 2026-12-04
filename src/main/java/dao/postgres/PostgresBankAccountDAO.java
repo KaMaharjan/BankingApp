@@ -3,6 +3,7 @@ package dao.postgres;
 import dao.BankAccountDAO;
 import dao.UserDAO;
 import exception.DataAccessException;
+import exception.NotFoundException;
 import model.BankAccount;
 import model.User;
 
@@ -62,7 +63,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
             try(ResultSet rs = statement.executeQuery()){
                 if(rs.next()) {
                     User u = userDAO.findById(rs.getLong("user_id")).orElseThrow(()
-                            -> new RuntimeException("User not found."));
+                            -> new NotFoundException("User not found."));
                     return Optional.of(new BankAccount(
                             u,
                             rs.getLong("id"),
@@ -74,7 +75,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
                 return Optional.empty();
             }
         } catch (SQLException e){
-            throw new RuntimeException("Failed to find bank account " + id + e.getMessage());
+            throw new DataAccessException("Failed to find bank account " + id, e);
         }
     }
 
@@ -90,7 +91,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
             try(ResultSet rs = statement.executeQuery()){
                 while(rs.next()) {
                     User u = userDAO.findById(rs.getLong("user_id")).orElseThrow(()
-                            -> new RuntimeException("User not found."));
+                            -> new NotFoundException("User not found."));
                     BankAccount ba = new BankAccount(
                             u,
                             rs.getLong("id"),
@@ -102,7 +103,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
                 }
             }
         } catch (SQLException e){
-            throw new RuntimeException("Unable to find accounts for user " + id + e.getMessage());
+            throw new DataAccessException("Unable to find accounts for user " + id + e.getMessage());
         }
         return list;
     }
@@ -117,7 +118,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
             try(ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {
                     User u = userDAO.findById(rs.getLong("user_id")).orElseThrow(()
-                            -> new RuntimeException("User not found."));
+                            -> new NotFoundException("User not found."));
                     BankAccount ba = new BankAccount(
                             u,
                             rs.getLong("id"),
@@ -129,7 +130,7 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
                 }
             }
         } catch (SQLException e){
-            throw new RuntimeException("Unable to list bank accounts: " + e.getMessage());
+            throw new DataAccessException("Unable to list bank accounts: " + e.getMessage());
         }
         return list;
     }
@@ -144,10 +145,10 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
             statement.setString(2, bankAccount.status.name());
             statement.setLong(3, bankAccount.getId());
             if(statement.executeUpdate() == 0){
-                throw new RuntimeException("Bank account " + bankAccount.getId() + " not found.");
+                throw new NotFoundException("Bank account " + bankAccount.getId() + " not found.");
             }
         } catch (SQLException e){
-            throw new RuntimeException("Could not update bank account: " + bankAccount.getId(), e);
+            throw new DataAccessException("Could not update bank account: " + bankAccount.getId(), e);
         }
     }
 
@@ -159,10 +160,10 @@ public class PostgresBankAccountDAO implements BankAccountDAO {
         ) {
             statement.setLong(1, bankAccount.getId());
             if(statement.executeUpdate() == 0){
-                throw new RuntimeException("Bank account " + bankAccount.getId() + " not found.");
+                throw new NotFoundException("Bank account " + bankAccount.getId() + " not found.");
             }
         } catch (SQLException e){
-            throw new RuntimeException("Could not delete account: " + bankAccount.getId(), e);
+            throw new DataAccessException("Could not delete account: " + bankAccount.getId(), e);
         }
     }
 }
