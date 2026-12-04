@@ -1,10 +1,12 @@
 package model;
 
+import org.bson.codecs.pojo.annotations.BsonId;
+
 import java.time.Instant;
 import java.util.UUID;
 
 public record ActivityLog(
-        String id,
+        @BsonId String id,
         long employeeId,
         ActionType actionType,
         Long bankAccountId,

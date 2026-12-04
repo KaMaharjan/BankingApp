@@ -1,5 +1,7 @@
 package model;
 
+import org.bson.codecs.pojo.annotations.BsonId;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -9,7 +11,7 @@ import java.util.UUID;
  * Notes are append-only: a correction is saved as a new note whose correctsNoteId points at the original.
  */
 public record AccountNote(
-        String id,
+        @BsonId String id,
         long bankAccountId,
         long authorId,
         String note,
