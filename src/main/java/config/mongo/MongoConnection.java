@@ -5,6 +5,7 @@ import com.mongodb.MongoClientSettings;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
+import com.mongodb.MongoException;
 import org.bson.Document;
 
 import java.util.concurrent.TimeUnit;
@@ -16,6 +17,10 @@ public final class MongoConnection {
     private static final String MONGO_DB_ENV = "MONGO_DB";
 
     public static synchronized MongoDatabase connect() {
+        String dbName = System.getenv(MONGO_DB_ENV);
+        if(dbName == null || dbName.isBlank()){
+            throw new IllegalStateException("Mongo env variable " + MONGO_DB_ENV + " is not configured.");
+        }
         if (client == null) {
             MongoClientSettings settings = MongoClientSettings.builder()
                     .applyConnectionString(new ConnectionString(buildURI()))
@@ -24,7 +29,14 @@ public final class MongoConnection {
             client = MongoClients.create(settings);
         }
 
-        return client.getDatabase(System.getenv(MONGO_DB_ENV));
+        MongoDatabase database = client.getDatabase(dbName);
+        try{
+            ping(database);
+        }catch (MongoException e){
+            close();
+            throw e;
+        }
+        return database;
     }
 
     public static synchronized void close() {

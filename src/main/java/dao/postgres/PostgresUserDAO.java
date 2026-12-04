@@ -27,18 +27,19 @@ public class PostgresUserDAO implements UserDAO {
 
     @Override
     public User create(User u) {
-        String sql = "INSERT INTO users (first_name, last_name, username, password, type) VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO users (first_name, last_name, username, password, type) VALUES (?, ?, ?, ?, ?) RETURNING id";
         // nested try statements to autoclose statements
         try (
-            PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, u.name().firstName());
-            statement.setString(2, u.name().lastName());
-            statement.setString(3, u.credentials().username());
-            statement.setString(4, u.credentials().password());
-            statement.setString(5, u.type().name());
+                PreparedStatement statement = connection.prepareStatement(sql))
+        {
+                statement.setString(1, u.name().firstName());
+                statement.setString(2, u.name().lastName());
+                statement.setString(3, u.credentials().username());
+                statement.setString(4, u.credentials().password());
+                statement.setString(5, u.type().name());
             try(ResultSet rs = statement.executeQuery()) {
                 if (rs.next()) {
-                    return mapRow(rs);
+                    return new User(rs.getLong("id"), u.name(), u.credentials(), u.type());
                 }
                 throw new DataAccessException("User insertion returned no results.");
             }
@@ -65,7 +66,7 @@ public class PostgresUserDAO implements UserDAO {
                 return Optional.empty();
             }
         } catch (SQLException e) {
-            throw new NotFoundException("Unable to find user " + id + e);
+            throw new DataAccessException("Unable to find user " + id + e);
         }
     }
 
@@ -83,7 +84,7 @@ public class PostgresUserDAO implements UserDAO {
                 return Optional.empty();
             }
         } catch (SQLException e) {
-            throw new NotFoundException("Unable to find user " + username + e);
+            throw new DataAccessException("Unable to find user " + username + e);
         }
     }
 
