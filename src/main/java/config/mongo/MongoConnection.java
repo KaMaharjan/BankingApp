@@ -49,7 +49,7 @@ public final class MongoConnection {
         // else
         String user = EnvConfig.get("MONGO_ROOT_USER");
         String pass = EnvConfig.get("MONGO_ROOT_PASSWORD");
-        String port = EnvConfig.get("MONGO_PORT", "27017");
+        String port = EnvConfig.get("MONGO_PORT", "27018");
         if (user == null || pass == null)
             throw new IllegalStateException(
                     "Mongo is not configured: set MONGO_URI, or MONGO_ROOT_USER and MONGO_ROOT_PASSWORD, in .env");
