@@ -2,11 +2,15 @@ package presentation;
 
 import exception.InvalidOperationException;
 import model.BankAccount;
+import model.Transaction;
 import model.User;
 import service.AccountService;
+import service.Result;
 import service.TransactionService;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class CustomerMenu {
@@ -53,29 +57,32 @@ public class CustomerMenu {
                         }
                     }
                     case 4 -> {
-                        try{
-                            long accountID = pickAccountId(user);
-                            accounts.getActiveAccount(user, accountID); // change id to have them choose bank account
-                            BigDecimal amount = in.readBigDecimal("Enter amount to deposit: ");
-                            transactions.deposit(user, user.id(), amount);
-                            System.out.println("Account deposited successfully.");
-                        }catch (Exception e){
-                            System.out.println("Account is either frozen or closed.");
-                        }
+                        long bankId = pickAccountId(user);
+                        accounts.getActiveAccount(user, bankId);
+                        BigDecimal amount = in.readBigDecimal("Enter amount to deposit: ");
+                        transactions.deposit(user, bankId, amount);
+                        System.out.println("Account deposited successfully.");
                     }
                     case 5 -> {
-                        try{
-                            long accountID = pickAccountId(user);
-                            accounts.getActiveAccount(user, accountID); // change id to have them choose bank account
-                            BigDecimal amount = in.readBigDecimal("Enter amount to withdraw: ");
-                            transactions.withdraw(user, user.id(), amount);
-                            System.out.println("Account withdrawn successfully.");
-                        }catch (Exception e){
-                            System.out.println("Account is either frozen or closed.");
-                        }
+                        long bankId = pickAccountId(user);
+                        accounts.getActiveAccount(user, bankId);
+                        BigDecimal amount = in.readBigDecimal("Enter amount to withdraw: ");
+                        transactions.withdraw(user, bankId, amount);
+                        System.out.println("Account withdrawn successfully.");
                     }
                     case 6 -> {
-                        transactions.getHistory(user, user.id());
+                        long accountId = pickAccountId(user);
+                        Result<List<Transaction>> result = transactions.getHistory(user, accountId);
+
+                        List<Transaction> list = new ArrayList<>(result.value());   // adjust to your accessor name
+                        if (list.isEmpty()) {
+                            System.out.println("No transactions yet.");
+                        } else {
+                            Collections.reverse(list);
+                            for (Transaction line : list) {
+                                System.out.println(line);
+                            }
+                        }
                     } // actually display it
                     case 7 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
