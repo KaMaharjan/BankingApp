@@ -16,7 +16,7 @@ services:
     environment:
       MONGODB_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
       MONGODB_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
-    ports: ["27017:27017"]
+    ports: ["27018:27017"]
     volumes:
       - ./db/mongo:/docker-entrypoint-initdb.d:ro      # runs .js files on first start
       - mongodata:/data/db
