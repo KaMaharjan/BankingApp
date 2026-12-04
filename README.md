@@ -68,6 +68,12 @@ A console-based banking app with two roles: customers who manage their own accou
 
 ## Setup and run instructions (including starting both databases)
 
+
+
+MongoDB Connection String: (also use this for MongoDB Compass GUI)
+
+`mongodb://<MONGO_ROOT_USER>:<MONGO_ROOT_PASSWORD>@localhost:27018/?authSource=admin&directConnection=true`
+
 ---
 
 ## Test instructions
