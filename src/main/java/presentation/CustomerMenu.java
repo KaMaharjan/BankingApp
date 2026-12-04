@@ -3,12 +3,16 @@ package presentation;
 import exception.InvalidOperationException;
 import model.BankAccount;
 import model.Transaction;
+import model.Transaction;
 import model.User;
 import service.AccountService;
+import service.Result;
 import service.Result;
 import service.TransactionService;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -32,7 +36,7 @@ public class CustomerMenu {
         User user = session.getCurrentUser();
         while (loggedIn) {
             System.out.println("1. View accounts\n2. Open account\n3. Close account\n4. Deposit\n5. Withdraw\n"
-                    + "6. Transaction history\n7. Logout");
+                    + "6. Transfer\n7. Transaction history\n8. Logout");
             try {
                 switch (in.readInt("Choose: ")) {
                     case 1 -> {
@@ -72,6 +76,18 @@ public class CustomerMenu {
                         System.out.println("Account withdrawn successfully.");
                     }
                     case 6 -> {
+                        long fromAccountId = in.readLong("Enter Bank Account ID to take money from: ");
+                        long toAccountId = in.readLong("Enter Bank Account ID to take money to: ");
+                        BigDecimal amount = in.readBigDecimal("Enter an amount to transfer: ");
+                        try {
+                            transactions.transfer(user, fromAccountId, toAccountId, amount);
+                            System.out.println("Transfer from Account " +
+                                    fromAccountId + " to Account " + toAccountId + " completed successfully.");
+                        } catch (Exception e){
+                            System.out.println(e.getMessage());
+                        }
+                    }
+                    case 7 -> {
                         long accountId = pickAccountId(user);
                         Result<List<Transaction>> result = transactions.getHistory(user, accountId);
 
@@ -85,7 +101,7 @@ public class CustomerMenu {
                             }
                         }
                     } // actually display it
-                    case 7 -> loggedIn = false;
+                    case 8 -> loggedIn = false;
                     default -> System.out.println("Invalid option.");
                 }
             } catch (RuntimeException e) {
