@@ -1,13 +1,7 @@
 # Bank App
 
-A console-based banking application. Features standard functionality for customers, such as account transactions, and bank-wide management actions for employees.
-
----
-
-## The application purpose
-
-- Console-based banking app with two roles: customers who manage their own accounts and money, and employees who help customers, perform account operations and keep internal notes.
-- Uses polyglot persistence: PostgreSQL is the system of record for users, accounts, balances and transactions, and MongoDB holds employee-authored account notes (with tags) and activity logs.
+A console-based banking app with two roles: customers who manage their own accounts and money, and employees who help customers, perform account operations and keep internal notes.
+- PostgreSQL is the system of record for users, accounts, balances and transactions, and MongoDB holds employee-authored account notes (with tags) and activity logs.
 - Built as layers (presentation → service → DAO → model, wired by a configuration layer). Services depend only on DAO interfaces, so business rules can be unit-tested without live databases.
 
 ---
@@ -90,7 +84,6 @@ A console-based banking application. Features standard functionality for custome
 
 ## Known limitations
 
-- The PostgreSQL scripts in `db/postgres` only create a `customers` table, but the DAOs query `users`, `bank_account` and `account_transaction`. The app can't run against the shipped schema yet, and there's no `initiated_by_employee_id` column, so wire attribution exists only in the activity log.
 - The console menus are incomplete:
   - Customer deposit and withdraw pass the user's ID instead of the chosen account.
   - Customers have no transfer or close option, and transaction history isn't printed.

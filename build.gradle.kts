@@ -16,7 +16,7 @@ dependencies {
     implementation(platform("org.mongodb:mongodb-driver-bom:5.13.0"))
     implementation("org.mongodb:mongodb-driver-sync")
     runtimeOnly("org.postgresql:postgresql:42.7.7")
-    runtimeOnly("org.slf4j:slf4j-simple:2.0.17") // logging backend for the MongoDB driver
+    runtimeOnly("org.slf4j:slf4j-nop:2.0.17") // logging backend for the MongoDB driver
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation(platform("org.mockito:mockito-bom:5.25.0"))

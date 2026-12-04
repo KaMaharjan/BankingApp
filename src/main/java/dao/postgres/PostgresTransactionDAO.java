@@ -112,7 +112,7 @@ public class PostgresTransactionDAO implements TransactionDAO {
                 }
             }
         }catch(SQLException e){
-            throw new RuntimeException("Unable to find transactions with the type " + type, e);
+            throw new DataAccessException("Unable to find transactions with the type " + type, e);
         }
         return transactions;
     }
