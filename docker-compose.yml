@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:18            # pin the version, not "latest"
+    environment:
+      POSTGRES_DB: ${PG_DB}
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    ports: ["5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./db/postgres:/docker-entrypoint-initdb.d:ro   # runs .sql files on first start
+
+  mongo:
+    hostname: mongodb
+    image: mongodb/mongodb-atlas-local:9.0.4
+    environment:
+      MONGODB_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGODB_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    ports: ["27018:27017"]
+    volumes:
+      - ./db/mongo:/docker-entrypoint-initdb.d:ro      # runs .js files on first start
+      - mongodata:/data/db
+      - mongoconfig:/data/configdb
+
+volumes:
+  pgdata:
+  mongodata:
+  mongoconfig:
